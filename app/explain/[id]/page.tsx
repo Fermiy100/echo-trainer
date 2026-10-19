@@ -14,8 +14,9 @@ import { IconButton } from "@astryxdesign/core/IconButton";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Banner } from "@astryxdesign/core/Banner";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { getParagraph, type Paragraph } from "@/lib/mock-data";
-import { readParagraph } from "@/lib/paragraph-store";
+import { type Paragraph } from "@/lib/mock-data";
+import { useParagraph } from "@/lib/hooks/useParagraph";
+import { ParagraphMissing, ParagraphLoading } from "@/components/ui/ParagraphMissing";
 import { getRussianVoice } from "@/lib/tts";
 import { TermCard } from "@/components/ui/TermCard";
 import { checkAskQuota, recordAsk, checkRewordQuota, recordReword, isPro, type QuotaCheck } from "@/lib/pro";
@@ -52,8 +53,15 @@ type QaEntry = { question: string; answer: string };
 
 export default function ExplainPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
+  const state = useParagraph(id);
+  if (state.status === "loading") return <ParagraphLoading />;
+  if (state.status === "missing") return <ParagraphMissing />;
+  return <ExplainContent key={id} id={id} initial={state.paragraph} />;
+}
+
+function ExplainContent({ id, initial }: { id: string; initial: Paragraph }) {
   const router = useRouter();
-  const [paragraph, setParagraph] = useState<Paragraph>(() => getParagraph(id));
+  const paragraph = initial;
   const [analogyIndex, setAnalogyIndex] = useState(0);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [question, setQuestion] = useState("");
@@ -82,14 +90,6 @@ export default function ExplainPage({ params }: { params: Promise<{ id: string }
   useEffect(() => {
     refreshQuotas(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id]);
-
-  useEffect(() => {
-    const stored = readParagraph(id);
-    if (stored) {
-      setParagraph(stored);
-      setExplanationBlocks(stored.explanationBlocks);
-    }
   }, [id]);
 
   const fullText = explanationBlocks.join(" ");
@@ -328,12 +328,18 @@ export default function ExplainPage({ params }: { params: Promise<{ id: string }
             onActivated={() => refreshQuotas(paragraph.id)}
           />
 
-          <Button
-            label="Готов пересказать →"
-            variant="primary"
-            width="100%"
-            onClick={() => router.push(`/retell/${paragraph.id}`)}
-          />
+          {paragraph.source === "offline-example" ? (
+            <Link href="/capture">
+              <Button label="Переснять параграф" variant="primary" width="100%" />
+            </Link>
+          ) : (
+            <Button
+              label="Готов пересказать →"
+              variant="primary"
+              width="100%"
+              onClick={() => router.push(`/retell/${paragraph.id}`)}
+            />
+          )}
         </VStack>
       </div>
     </div>

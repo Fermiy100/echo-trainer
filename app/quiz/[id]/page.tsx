@@ -10,8 +10,9 @@ import { Text } from "@astryxdesign/core/Text";
 import { Button } from "@astryxdesign/core/Button";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { Icon } from "@astryxdesign/core/Icon";
-import { getParagraph, type Paragraph } from "@/lib/mock-data";
-import { readParagraph } from "@/lib/paragraph-store";
+import { type Paragraph } from "@/lib/mock-data";
+import { useParagraph } from "@/lib/hooks/useParagraph";
+import { ParagraphMissing, ParagraphLoading } from "@/components/ui/ParagraphMissing";
 import { buildQuizQuestions, type QuizQuestion } from "@/lib/quiz";
 import { playCorrectSound, playIncorrectSound } from "@/lib/sound";
 import styles from "./page.module.css";
@@ -20,8 +21,15 @@ type AnswerState = "idle" | "correct" | "incorrect";
 
 export default function QuizPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
+  const state = useParagraph(id);
+  if (state.status === "loading") return <ParagraphLoading />;
+  if (state.status === "missing") return <ParagraphMissing />;
+  return <QuizContent key={id} id={id} initial={state.paragraph} />;
+}
+
+function QuizContent({ id, initial }: { id: string; initial: Paragraph }) {
   const router = useRouter();
-  const [paragraph, setParagraph] = useState<Paragraph>(() => getParagraph(id));
+  const paragraph = initial;
   const [questions, setQuestions] = useState<QuizQuestion[]>([]);
   const [index, setIndex] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
@@ -29,10 +37,7 @@ export default function QuizPage({ params }: { params: Promise<{ id: string }> }
   const [score, setScore] = useState(0);
 
   useEffect(() => {
-    const stored = readParagraph(id);
-    const p = stored ?? paragraph;
-    if (stored) setParagraph(stored);
-    setQuestions(buildQuizQuestions(p.termCards ?? []));
+    setQuestions(buildQuizQuestions(paragraph.termCards ?? []));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 

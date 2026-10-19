@@ -13,33 +13,36 @@ import { Card } from "@astryxdesign/core/Card";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Banner } from "@astryxdesign/core/Banner";
 import { UnderstandingRing } from "@/components/ui/UnderstandingRing";
-import { getParagraph, type Paragraph } from "@/lib/mock-data";
-import { readParagraph } from "@/lib/paragraph-store";
+import { isDemoId, type Paragraph } from "@/lib/mock-data";
+import { useParagraph } from "@/lib/hooks/useParagraph";
+import { ParagraphMissing, ParagraphLoading } from "@/components/ui/ParagraphMissing";
 import { readReview, type StoredReview } from "@/lib/review-store";
 import { getStudentId } from "@/lib/client-id";
 import { isPro } from "@/lib/pro";
 import { pluralizeRu } from "@/lib/pluralize";
 import styles from "./page.module.css";
 
-// Демо-фоллбэк: если экран открыт напрямую (например /demo) без реальной
-// проверки — показываем правдоподобный пример вместо пустого экрана.
+// Только для явного /demo: у настоящего параграфа без сохранённого результата
+// экран честно говорит "результат не найден", а не показывает выдуманные "3 из 4".
 const DEMO_REVIEW: StoredReview = { coveredIndices: [0, 1, 3], source: undefined };
 
 export default function ReviewPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
+  const state = useParagraph(id);
+  if (state.status === "loading") return <ParagraphLoading />;
+  if (state.status === "missing") return <ParagraphMissing />;
+  return <ReviewContent key={id} id={id} paragraph={state.paragraph} />;
+}
+
+function ReviewContent({ id, paragraph }: { id: string; paragraph: Paragraph }) {
   const router = useRouter();
-  const [paragraph, setParagraph] = useState<Paragraph>(() => getParagraph(id));
-  const [review, setReview] = useState<StoredReview>(DEMO_REVIEW);
+  // undefined — ещё не читали, null — результата нет
+  const [storedReview, setStoredReview] = useState<StoredReview | null | undefined>(undefined);
   const [proActive, setProActive] = useState(false);
   const [weakSpotCount, setWeakSpotCount] = useState<number | null>(null);
-  const coveredIndices = review.coveredIndices;
 
   useEffect(() => {
-    const storedParagraph = readParagraph(id);
-    if (storedParagraph) setParagraph(storedParagraph);
-
-    const storedReview = readReview(id);
-    if (storedReview) setReview(storedReview);
+    setStoredReview(readReview(id) ?? (isDemoId(id) ? DEMO_REVIEW : null));
   }, [id]);
 
   useEffect(() => {
@@ -50,6 +53,17 @@ export default function ReviewPage({ params }: { params: Promise<{ id: string }>
       .catch((err) => console.error("review: /api/weak-spots недоступен", err));
   }, []);
 
+  if (storedReview === undefined) return <ParagraphLoading />;
+  if (storedReview === null) {
+    return (
+      <ParagraphMissing
+        title="Результат не найден"
+        description="Пересказ этого параграфа не сохранился на этом устройстве. Перескажи его ещё раз — проверка займёт минуту."
+      />
+    );
+  }
+  const review = storedReview;
+  const coveredIndices = review.coveredIndices;
   const covered = coveredIndices.length;
   const total = paragraph.keyPoints.length;
   const missedIndices = paragraph.keyPoints.map((_, i) => i).filter((i) => !coveredIndices.includes(i));

@@ -11,8 +11,9 @@ import { IconButton } from "@astryxdesign/core/IconButton";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Banner } from "@astryxdesign/core/Banner";
 import { TextArea } from "@astryxdesign/core/TextArea";
-import { getParagraph, type Paragraph } from "@/lib/mock-data";
-import { readParagraph } from "@/lib/paragraph-store";
+import { type Paragraph } from "@/lib/mock-data";
+import { useParagraph } from "@/lib/hooks/useParagraph";
+import { ParagraphMissing, ParagraphLoading } from "@/components/ui/ParagraphMissing";
 import { storeReview } from "@/lib/review-store";
 import { getStudentId } from "@/lib/client-id";
 import { recordLocalAttempt } from "@/lib/local-history";
@@ -75,10 +76,17 @@ type Phase = "idle" | "recording" | "transcribing" | "reviewing" | "submitting";
 
 export default function RetellPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
+  const state = useParagraph(id);
+  if (state.status === "loading") return <ParagraphLoading />;
+  if (state.status === "missing") return <ParagraphMissing />;
+  return <RetellContent key={id} id={id} initial={state.paragraph} />;
+}
+
+function RetellContent({ id, initial }: { id: string; initial: Paragraph }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const mode = parseMode(searchParams.get("mode"));
-  const [paragraph, setParagraph] = useState<Paragraph>(() => getParagraph(id));
+  const paragraph = initial;
   const [phase, setPhase] = useState<Phase>("idle");
   const [elapsed, setElapsed] = useState(0);
   const [liveText, setLiveText] = useState("");
@@ -146,11 +154,6 @@ export default function RetellPage({ params }: { params: Promise<{ id: string }>
   useEffect(() => {
     setSpeechSupported(getSpeechRecognition() !== null);
   }, []);
-
-  useEffect(() => {
-    const stored = readParagraph(id);
-    if (stored) setParagraph(stored);
-  }, [id]);
 
   useEffect(() => {
     if (phase === "recording") {

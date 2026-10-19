@@ -1,8 +1,7 @@
-// Пример параграфа про фотосинтез — используется в трёх местах: офлайн-фоллбэк,
-// когда NIM недоступен (см. lib/ai/fallback.ts), статичный /demo-маршрут для
-// защиты без интернета, и заглушка, если экран открыт напрямую без реальных
-// данных в session storage. getParagraph() намеренно игнорирует id и всегда
-// отдаёт этот пример — это не баг, а единственный сценарий, где он вызывается.
+// Пример параграфа про фотосинтез — используется в двух местах: офлайн-фоллбэк,
+// когда ИИ недоступен (см. lib/ai/fallback.ts), и явный /demo-маршрут для
+// защиты. На чужой id он больше НЕ подставляется: нет данных — экран честно
+// говорит "параграф не найден" (см. lib/hooks/useParagraph.ts).
 
 export type Paragraph = {
   id: string;
@@ -59,6 +58,10 @@ export const MOCK_PARAGRAPH: Paragraph = {
   ],
 };
 
-export function getParagraph(_id: string): Paragraph {
-  return MOCK_PARAGRAPH;
+export function isDemoId(id: string): boolean {
+  return id.startsWith("demo");
+}
+
+export function getDemoParagraph(id: string): Paragraph {
+  return { ...MOCK_PARAGRAPH, id };
 }
