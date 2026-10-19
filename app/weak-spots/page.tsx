@@ -11,7 +11,7 @@ import { IconButton } from "@astryxdesign/core/IconButton";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
 import { Banner } from "@astryxdesign/core/Banner";
-import { getStudentId } from "@/lib/client-id";
+import { apiFetch } from "@/lib/client-session";
 import { isPro } from "@/lib/pro";
 import { ProPaywallDialog } from "@/components/ui/ProPaywallDialog";
 import { pluralizeRu } from "@/lib/pluralize";
@@ -38,7 +38,7 @@ export default function WeakSpotsPage() {
   }, []);
 
   useEffect(() => {
-    fetch(`/api/weak-spots?studentId=${encodeURIComponent(getStudentId())}`)
+    apiFetch("/api/weak-spots")
       .then((res) => res.json())
       .then((data) => {
         setSpots(data.spots ?? []);

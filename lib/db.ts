@@ -209,3 +209,24 @@ export async function getStudentIdByParentCode(code: string): Promise<string | n
   const [row] = await sql`SELECT student_id FROM parent_codes WHERE code = ${code.toUpperCase()}`;
   return (row?.student_id as string) ?? null;
 }
+
+export async function countAttempts(studentId: string): Promise<number | null> {
+  if (!sql) return null;
+  await ensureSchema();
+  const [row] = await sql`SELECT COUNT(*)::int AS n FROM attempts WHERE student_id = ${studentId}`;
+  return (row?.n as number) ?? 0;
+}
+
+/** Переносит историю анонимного ученика в аккаунт (вызывается только с согласия ученика). */
+export async function adoptStudentData(fromId: string, toId: string): Promise<void> {
+  if (!sql || fromId === toId) return;
+  await ensureSchema();
+  await sql`UPDATE attempts SET student_id = ${toId} WHERE student_id = ${fromId}`;
+  // Код для родителя: если у аккаунта уже есть свой — оставляем его.
+  await sql`
+    UPDATE parent_codes SET student_id = ${toId}
+    WHERE student_id = ${fromId}
+      AND NOT EXISTS (SELECT 1 FROM parent_codes WHERE student_id = ${toId})
+  `;
+  await sql`DELETE FROM parent_codes WHERE student_id = ${fromId}`;
+}

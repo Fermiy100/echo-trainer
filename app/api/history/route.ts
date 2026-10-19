@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getStudentSummary } from "@/lib/db";
+import { getSessionStudentId } from "@/lib/session";
 
 export async function GET(req: NextRequest) {
-  const studentId = req.nextUrl.searchParams.get("studentId");
+  const studentId = getSessionStudentId(req);
   if (!studentId) {
-    return NextResponse.json({ error: "Ожидается studentId" }, { status: 400 });
+    return NextResponse.json({ error: "Нет сессии" }, { status: 401 });
   }
 
   const summary = await getStudentSummary(studentId);

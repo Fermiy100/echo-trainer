@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getSessionStudentId, setSessionCookie, setShortCookie, isLinkedId, PENDING_MERGE_COOKIE } from "@/lib/session";
+import { countAttempts } from "@/lib/db";
 
 // Шаг 2: Яндекс вернул временный код — меняем его на токен, а токен на
 // данные аккаунта (id, имя). Сам id ученика в приложении становится
@@ -46,18 +48,17 @@ export async function GET(req: NextRequest) {
     const studentId = `yx:${info.id}`;
     const displayName: string = info.display_name || info.real_name || info.first_name || "";
 
-    // Короткоживущие, читаемые с клиента куки — просто способ передать
-    // новый id со стороны сервера в localStorage браузера (см.
-    // app/auth/welcome/page.tsx), а не постоянная сессия.
     const res = NextResponse.redirect(new URL("/auth/welcome", req.url));
     res.cookies.set("echo_oauth_state", "", { maxAge: 0, path: "/" });
-    res.cookies.set("echo_sid_transfer", studentId, {
-      httpOnly: false,
-      secure: isSecure,
-      sameSite: "lax",
-      maxAge: 60,
-      path: "/",
-    });
+    // Настоящая сессия — подписанная httpOnly-cookie; JS страницы её не читает.
+    setSessionCookie(res, studentId);
+    // Если на устройстве была анонимная история — предлагаем перенести её на
+    // странице приветствия (решает ученик, не сервер).
+    const previousId = getSessionStudentId(req);
+    if (previousId && !isLinkedId(previousId) && ((await countAttempts(previousId)) ?? 0) > 0) {
+      setShortCookie(res, PENDING_MERGE_COOKIE, previousId, 900);
+    }
+    // Имя — не секрет, нужно только чтобы поздороваться (см. app/auth/welcome).
     if (displayName) {
       res.cookies.set("echo_name_transfer", displayName, {
         httpOnly: false,

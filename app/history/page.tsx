@@ -15,7 +15,8 @@ import { List, ListItem } from "@astryxdesign/core/List";
 import { AppFrame } from "@/components/shell/AppFrame";
 import { StreakFlame, PagesStack, WelcomeIllustration } from "@/components/ui/illustrations";
 import { useStudentSummary } from "@/lib/hooks/useStudentSummary";
-import { getStudentId, isYandexLinked, getDisplayName, logout } from "@/lib/client-id";
+import { isYandexLinked, getDisplayName, logout } from "@/lib/client-id";
+import { ensureSession, apiFetch } from "@/lib/client-session";
 import { isPro } from "@/lib/pro";
 import { pluralizeRu } from "@/lib/pluralize";
 import styles from "./page.module.css";
@@ -35,17 +36,15 @@ export default function HistoryPage() {
 
   useEffect(() => {
     setProActive(isPro());
-    setLinked(isYandexLinked());
-    setDisplayNameState(getDisplayName());
-    fetch(`/api/weak-spots?studentId=${encodeURIComponent(getStudentId())}`)
+    ensureSession().then(() => {
+      setLinked(isYandexLinked());
+      setDisplayNameState(getDisplayName());
+    });
+    apiFetch("/api/weak-spots")
       .then((res) => res.json())
       .then((data) => setWeakSpotCount((data.spots ?? []).length))
       .catch((err) => console.error("history: /api/weak-spots недоступен", err));
-    fetch("/api/parent-code", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ studentId: getStudentId() }),
-    })
+    apiFetch("/api/parent-code", { method: "POST" })
       .then((res) => res.json())
       .then((data) => {
         if (data.code) setParentCode(data.code);
@@ -82,8 +81,8 @@ export default function HistoryPage() {
                 label="Выйти"
                 variant="ghost"
                 size="sm"
-                onClick={() => {
-                  logout();
+                onClick={async () => {
+                  await logout();
                   window.location.reload();
                 }}
               />

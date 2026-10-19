@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getVerification } from "@/lib/ai/fallback";
 import { checkRateLimit } from "@/lib/cache";
 import { saveAttempt } from "@/lib/db";
+import { getSessionStudentId } from "@/lib/session";
 
 // Разумные потолки на пересказ (90с речи — это в разы меньше) и число ключевых
 // пунктов, чтобы кто-нибудь не закинул мегабайты текста в один запрос.
@@ -9,7 +10,8 @@ const MAX_TRANSCRIPT_LENGTH = 10_000;
 const MAX_KEY_POINTS = 50;
 
 export async function POST(req: NextRequest) {
-  const { keyPoints, transcript, subject, studentId } = await req.json();
+  const { keyPoints, transcript, subject } = await req.json();
+  const studentId = getSessionStudentId(req);
 
   if (
     !Array.isArray(keyPoints) ||
@@ -37,7 +39,7 @@ export async function POST(req: NextRequest) {
 
   const result = await getVerification(keyPoints, transcript);
 
-  if (typeof studentId === "string") {
+  if (studentId) {
     // Если модель не распознала тему — не теряем попытку молча, пишем с
     // заглушкой, чтобы прогресс ученика не пропадал из истории без следа.
     const safeSubject = typeof subject === "string" && subject.trim() ? subject : "Без темы";

@@ -15,7 +15,7 @@ import { type Paragraph } from "@/lib/mock-data";
 import { useParagraph } from "@/lib/hooks/useParagraph";
 import { ParagraphMissing, ParagraphLoading } from "@/components/ui/ParagraphMissing";
 import { storeReview } from "@/lib/review-store";
-import { getStudentId } from "@/lib/client-id";
+import { apiFetch } from "@/lib/client-session";
 import { recordLocalAttempt } from "@/lib/local-history";
 import { HintChip } from "@/components/ui/HintChip";
 import styles from "./page.module.css";
@@ -389,14 +389,13 @@ function RetellContent({ id, initial }: { id: string; initial: Paragraph }) {
     setPhase("submitting");
     setErrorMessage(null);
     try {
-      const res = await fetch("/api/verify", {
+      const res = await apiFetch("/api/verify", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           keyPoints: paragraph.keyPoints,
           transcript,
           subject: paragraph.subject,
-          studentId: getStudentId(),
         }),
       });
       const data = await res.json();

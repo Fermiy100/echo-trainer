@@ -17,7 +17,7 @@ import { isDemoId, type Paragraph } from "@/lib/mock-data";
 import { useParagraph } from "@/lib/hooks/useParagraph";
 import { ParagraphMissing, ParagraphLoading } from "@/components/ui/ParagraphMissing";
 import { readReview, type StoredReview } from "@/lib/review-store";
-import { getStudentId } from "@/lib/client-id";
+import { apiFetch } from "@/lib/client-session";
 import { isPro } from "@/lib/pro";
 import { pluralizeRu } from "@/lib/pluralize";
 import styles from "./page.module.css";
@@ -47,7 +47,7 @@ function ReviewContent({ id, paragraph }: { id: string; paragraph: Paragraph }) 
 
   useEffect(() => {
     setProActive(isPro());
-    fetch(`/api/weak-spots?studentId=${encodeURIComponent(getStudentId())}`)
+    apiFetch("/api/weak-spots")
       .then((res) => res.json())
       .then((data) => setWeakSpotCount((data.spots ?? []).length))
       .catch((err) => console.error("review: /api/weak-spots недоступен", err));

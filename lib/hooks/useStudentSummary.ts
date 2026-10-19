@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { getStudentId } from "@/lib/client-id";
+import { apiFetch } from "@/lib/client-session";
 import { getLocalHistory, getLocalTotalParagraphs, computeLocalStreakDays } from "@/lib/local-history";
 import type { AttemptRow } from "@/lib/db";
 
@@ -36,7 +36,7 @@ export function useStudentSummary(): StudentSummaryState {
 
   useEffect(() => {
     let cancelled = false;
-    fetch(`/api/history?studentId=${encodeURIComponent(getStudentId())}`)
+    apiFetch("/api/history")
       .then((res) => res.json())
       .then((data) => {
         if (cancelled) return;

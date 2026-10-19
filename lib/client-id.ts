@@ -1,7 +1,7 @@
 // Анонимный id ученика для группировки истории — без логина/аккаунта,
-// просто стабильный идентификатор в этом браузере. После входа через Яндекс
-// (см. app/api/auth/yandex) тот же id становится "yx:<id из Яндекса>" —
-// стабильным между устройствами, а не только в этом браузере.
+// просто стабильный идентификатор в этом браузере. НА СЕРВЕР он больше не
+// уходит: личные данные отдаются по подписанной cookie (lib/session.ts), а
+// этот id — лишь копия того, что сервер сказал в /api/session, для интерфейса.
 const KEY = "echo:student-id";
 const NAME_KEY = "echo:display-name";
 
@@ -35,10 +35,11 @@ export function setDisplayName(name: string) {
 }
 
 // Выход — не удаляет данные из базы (они остаются на аккаунте в Яндексе),
-// просто отвязывает ЭТО устройство: дальше оно снова анонимное, со своим
-// новым локальным id, как до входа.
-export function logout() {
+// просто отвязывает ЭТО устройство: сервер стирает сессию, и следующая
+// загрузка страницы выдаёт новую анонимную (см. lib/client-session.ts).
+export async function logout() {
   if (typeof window === "undefined") return;
   localStorage.removeItem(NAME_KEY);
   localStorage.setItem(KEY, crypto.randomUUID());
+  await fetch("/api/session", { method: "DELETE" }).catch((err) => console.error("logout: сессия не стёрта", err));
 }
