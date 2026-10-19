@@ -235,7 +235,12 @@ export async function getStudentSummary(studentId: string): Promise<StudentSumma
 export type PilotStats = {
   uniqueStudents: number;
   totalParagraphs: number;
-  averageStreakDays: number;
+  // Вернулись на другой день: учеников с попытками минимум в два разных дня.
+  returnedStudents: number;
+  // Главная метрика: какая доля идей названа без подсказки в попытках, сделанных
+  // через 2+ дня после первого пересказа того же параграфа. null — данных нет.
+  delayedRecallRatio: number | null;
+  delayedAttempts: number;
 };
 
 export async function getPilotStats(): Promise<PilotStats | null> {
@@ -244,13 +249,31 @@ export async function getPilotStats(): Promise<PilotStats | null> {
   const [row] = await sql`
     SELECT
       COUNT(DISTINCT student_id)::int AS unique_students,
-      COUNT(*)::int AS total_paragraphs
+      COUNT(DISTINCT COALESCE(paragraph_id::text, id::text))::int AS total_paragraphs
     FROM attempts
   `;
+  const [returned] = await sql`
+    SELECT COUNT(*) FILTER (WHERE days >= 2)::int AS returned FROM (
+      SELECT student_id, COUNT(DISTINCT created_at::date) AS days FROM attempts GROUP BY student_id
+    ) per_student
+  `;
+  const [delayed] = await sql`
+    SELECT COUNT(*)::int AS n,
+           AVG(GREATEST(a.covered_count - a.hints_used, 0)::float / NULLIF(a.total_count, 0)) AS ratio
+    FROM attempts a
+    JOIN (
+      SELECT paragraph_id, MIN(created_at) AS first_at
+      FROM attempts WHERE paragraph_id IS NOT NULL GROUP BY paragraph_id
+    ) f ON f.paragraph_id = a.paragraph_id
+    WHERE a.created_at >= f.first_at + interval '2 days'
+  `;
+  const delayedAttempts = (delayed?.n as number) ?? 0;
   return {
     uniqueStudents: row?.unique_students ?? 0,
     totalParagraphs: row?.total_paragraphs ?? 0,
-    averageStreakDays: 0,
+    returnedStudents: (returned?.returned as number) ?? 0,
+    delayedRecallRatio: delayedAttempts > 0 && delayed?.ratio != null ? Number(delayed.ratio) : null,
+    delayedAttempts,
   };
 }
 

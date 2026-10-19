@@ -41,7 +41,20 @@ export default async function AboutPage() {
   const pilotStats = [
     { value: String(stats?.uniqueStudents ?? 0), label: "учеников попробовали" },
     { value: String(stats?.totalParagraphs ?? 0), label: "параграфов пройдено" },
-    { value: String(stats?.averageStreakDays ?? 0), label: "средний стрик, дней" },
+    {
+      value: stats ? `${stats.returnedStudents} из ${stats.uniqueStudents}` : "0",
+      label: "вернулись на другой день",
+    },
+    {
+      value:
+        stats?.delayedRecallRatio != null && stats.delayedAttempts >= 5
+          ? `${Math.round(stats.delayedRecallRatio * 100)}%`
+          : "—",
+      label:
+        stats && stats.delayedAttempts > 0
+          ? `идей вспомнили без подсказки спустя 2+ дня (повторов: ${stats.delayedAttempts}, нужно хотя бы 5)`
+          : "идей вспомнили без подсказки спустя 2+ дня — пока мало повторов",
+    },
   ];
 
   return (
