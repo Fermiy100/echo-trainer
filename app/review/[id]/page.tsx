@@ -124,16 +124,27 @@ function ReviewContent({ id, paragraph }: { id: string; paragraph: Paragraph }) 
             <Text type="body" color="secondary" justify="center">
               {subtitle}
             </Text>
+            {review.hintsUsed !== undefined && review.hintsUsed > 0 && (
+              <Text type="supporting" size="xsm" justify="center">
+                Подсказок использовано: {review.hintsUsed} — идеи, названные с подсказкой, при планировании повтора не считаются
+              </Text>
+            )}
           </VStack>
 
           <Card padding={0} width="100%">
             <List>
               {paragraph.keyPoints.map((point, i) => {
                 const isCovered = coveredIndices.includes(i);
+                const detail = review.details?.find((d) => d.index === i);
                 return (
                   <ListItem
                     key={point}
                     label={point}
+                    description={
+                      !isCovered && detail?.status === "confused" && detail.note
+                        ? `Ты сказал: ${detail.note}`
+                        : undefined
+                    }
                     startContent={
                       <Icon icon={isCovered ? "success" : "warning"} color={isCovered ? "success" : "warning"} />
                     }

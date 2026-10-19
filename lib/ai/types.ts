@@ -22,8 +22,17 @@ export type ExplainResult = {
   pagesTotal?: number;
 };
 
+// Для каждой НЕ названной идеи: "missing" — про неё не сказано вообще,
+// "confused" — ученик сказал что-то неверное, и note коротко передаёт, что именно он сказал.
+export type VerifyDetail = {
+  index: number;
+  status: "missing" | "confused";
+  note?: string;
+};
+
 export type VerifyResult = {
   coveredIndices: number[];
+  details?: VerifyDetail[];
 };
 
 export class ProviderError extends Error {

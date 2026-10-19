@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getVerification } from "@/lib/ai/fallback";
+import type { VerifyDetail } from "@/lib/ai/types";
 import { checkRateLimit } from "@/lib/cache";
 import { saveAttempt, getParagraphForStudent, getScheduleRow, upsertScheduleRow } from "@/lib/db";
 import { dateInMoscow, effectiveRatio, nextSchedule, updateMissedIndices } from "@/lib/schedule";
@@ -10,6 +11,22 @@ import { getSessionStudentId } from "@/lib/session";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_TRANSCRIPT_LENGTH = 10_000;
 const MAX_KEY_POINTS = 50;
+
+function sanitizeDetails(raw: unknown, coveredIndices: number[], total: number): VerifyDetail[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<number>();
+  const clean: VerifyDetail[] = [];
+  for (const item of raw) {
+    const index = item?.index;
+    if (!Number.isInteger(index) || index < 0 || index >= total) continue;
+    if (coveredIndices.includes(index) || seen.has(index)) continue;
+    if (item.status !== "missing" && item.status !== "confused") continue;
+    seen.add(index);
+    const note = typeof item.note === "string" ? item.note.trim().slice(0, 200) : "";
+    clean.push(item.status === "confused" && note ? { index, status: "confused", note } : { index, status: "missing" });
+  }
+  return clean;
+}
 
 export async function POST(req: NextRequest) {
   const body = await req.json();
@@ -54,6 +71,9 @@ export async function POST(req: NextRequest) {
   }
 
   const result = await getVerification(keyPoints, transcript);
+  // Модель может прислать мусор — оставляем только корректные записи про
+  // реально НЕ засчитанные идеи и режем длину поправки.
+  const details = sanitizeDetails(result.details, result.coveredIndices, keyPoints.length);
 
   if (studentId) {
     // Если модель не распознала тему — не теряем попытку молча, пишем с
@@ -73,6 +93,7 @@ export async function POST(req: NextRequest) {
         coveredIndices: result.coveredIndices,
         mode: typeof mode === "string" ? mode.slice(0, 20) : null,
         hintsUsed: Number.isInteger(hintsUsed) && hintsUsed >= 0 && hintsUsed <= 50 ? hintsUsed : 0,
+        details,
       });
     } catch (err) {
       // История — не критично для ответа пользователю, не роняем запрос из-за неё
@@ -100,5 +121,5 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  return NextResponse.json({ ...result, nextReviewOn: schedule?.dueOn ?? null });
+  return NextResponse.json({ ...result, details, nextReviewOn: schedule?.dueOn ?? null });
 }

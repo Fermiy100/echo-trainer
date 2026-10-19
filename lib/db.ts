@@ -49,6 +49,7 @@ async function ensureSchema() {
   await sql`ALTER TABLE attempts ADD COLUMN IF NOT EXISTS covered_indices JSONB`;
   await sql`ALTER TABLE attempts ADD COLUMN IF NOT EXISTS mode TEXT`;
   await sql`ALTER TABLE attempts ADD COLUMN IF NOT EXISTS hints_used INT NOT NULL DEFAULT 0`;
+  await sql`ALTER TABLE attempts ADD COLUMN IF NOT EXISTS verify_details JSONB`;
   // Расписание повторов: одна строка на параграф ученика (см. lib/schedule.ts).
   // due_on — дата по Москве; missed_indices — что не назвал в последний раз.
   await sql`
@@ -63,6 +64,17 @@ async function ensureSchema() {
     )
   `;
   await sql`CREATE INDEX IF NOT EXISTS review_due_idx ON review_schedule (student_id, due_on)`;
+  await sql`
+    CREATE TABLE IF NOT EXISTS quiz_results (
+      id SERIAL PRIMARY KEY,
+      student_id TEXT NOT NULL,
+      paragraph_id UUID NOT NULL REFERENCES paragraphs(id) ON DELETE CASCADE,
+      correct INT NOT NULL,
+      total INT NOT NULL,
+      wrong_terms JSONB NOT NULL DEFAULT '[]'::jsonb,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    )
+  `;
   schemaReady = true;
 }
 
@@ -86,6 +98,7 @@ export type SaveAttemptInput = {
   coveredIndices?: number[];
   mode?: string | null;
   hintsUsed?: number;
+  details?: unknown[];
 };
 
 export async function saveAttempt(input: SaveAttemptInput) {
@@ -93,11 +106,12 @@ export async function saveAttempt(input: SaveAttemptInput) {
   await ensureSchema();
   const [row] = await sql`
     INSERT INTO attempts (student_id, subject, covered_count, total_count, missed_points,
-                          paragraph_id, covered_indices, mode, hints_used)
+                          paragraph_id, covered_indices, mode, hints_used, verify_details)
     VALUES (${input.studentId}, ${input.subject}, ${input.coveredCount}, ${input.totalCount},
             ${JSON.stringify(input.missedPoints ?? [])}::jsonb,
             ${input.paragraphId ?? null}, ${input.coveredIndices ? JSON.stringify(input.coveredIndices) : null}::jsonb,
-            ${input.mode ?? null}, ${input.hintsUsed ?? 0})
+            ${input.mode ?? null}, ${input.hintsUsed ?? 0},
+            ${input.details && input.details.length > 0 ? JSON.stringify(input.details) : null}::jsonb)
     RETURNING id, paragraph_id, subject, covered_count, total_count, created_at, missed_points
   `;
   return row as AttemptRow;
@@ -156,6 +170,7 @@ export type ParagraphAttempt = {
   covered_count: number;
   total_count: number;
   covered_indices: number[] | null;
+  verify_details: unknown[] | null;
   hints_used: number;
   mode: string | null;
   created_at: string;
@@ -165,7 +180,7 @@ export async function getParagraphAttempts(studentId: string, paragraphId: strin
   if (!sql) return [];
   await ensureSchema();
   const rows = await sql`
-    SELECT id, covered_count, total_count, covered_indices, hints_used, mode, created_at
+    SELECT id, covered_count, total_count, covered_indices, verify_details, hints_used, mode, created_at
     FROM attempts
     WHERE student_id = ${studentId} AND paragraph_id = ${paragraphId}
     ORDER BY created_at DESC
@@ -253,10 +268,20 @@ export type WeakSpot = {
 export async function getWeakSpots(studentId: string, limit = 20): Promise<WeakSpot[] | null> {
   if (!sql) return null;
   await ensureSchema();
+  // Слабое место — и непересказанная идея, и термин, на котором ошибся в квизе.
   const rows = await sql`
     SELECT point, subject, COUNT(*)::int AS missed_count, MAX(created_at) AS last_missed_at
-    FROM attempts, jsonb_array_elements_text(missed_points) AS point
-    WHERE student_id = ${studentId}
+    FROM (
+      SELECT point, a.subject AS subject, a.created_at AS created_at
+      FROM attempts a, jsonb_array_elements_text(a.missed_points) AS point
+      WHERE a.student_id = ${studentId}
+      UNION ALL
+      SELECT 'Термин: ' || term AS point, p.subject AS subject, q.created_at AS created_at
+      FROM quiz_results q
+      JOIN paragraphs p ON p.id = q.paragraph_id,
+      jsonb_array_elements_text(q.wrong_terms) AS term
+      WHERE q.student_id = ${studentId}
+    ) misses
     GROUP BY point, subject
     ORDER BY missed_count DESC, last_missed_at DESC
     LIMIT ${limit}
@@ -391,4 +416,19 @@ export async function getDueReviews(studentId: string, today: string, limit = 10
     })),
     nextDueOn: (next?.due_on as string | null) ?? null,
   };
+}
+
+export async function saveQuizResult(
+  studentId: string,
+  paragraphId: string,
+  correct: number,
+  total: number,
+  wrongTerms: string[],
+): Promise<void> {
+  if (!sql) return;
+  await ensureSchema();
+  await sql`
+    INSERT INTO quiz_results (student_id, paragraph_id, correct, total, wrong_terms)
+    VALUES (${studentId}, ${paragraphId}, ${correct}, ${total}, ${JSON.stringify(wrongTerms)}::jsonb)
+  `;
 }

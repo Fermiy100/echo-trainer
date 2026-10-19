@@ -15,6 +15,9 @@ import { useParagraph } from "@/lib/hooks/useParagraph";
 import { ParagraphMissing, ParagraphLoading } from "@/components/ui/ParagraphMissing";
 import { buildQuizQuestions, type QuizQuestion } from "@/lib/quiz";
 import { playCorrectSound, playIncorrectSound } from "@/lib/sound";
+import { apiFetch } from "@/lib/client-session";
+import { isDemoId } from "@/lib/mock-data";
+import { Card } from "@astryxdesign/core/Card";
 import styles from "./page.module.css";
 
 type AnswerState = "idle" | "correct" | "incorrect";
@@ -35,6 +38,7 @@ function QuizContent({ id, initial }: { id: string; initial: Paragraph }) {
   const [selected, setSelected] = useState<string | null>(null);
   const [answerState, setAnswerState] = useState<AnswerState>("idle");
   const [score, setScore] = useState(0);
+  const [wrongTerms, setWrongTerms] = useState<string[]>([]);
 
   useEffect(() => {
     setQuestions(buildQuizQuestions(paragraph.termCards ?? []));
@@ -50,7 +54,27 @@ function QuizContent({ id, initial }: { id: string; initial: Paragraph }) {
     setSelected(null);
     setAnswerState("idle");
     setScore(0);
+    setWrongTerms([]);
   };
+
+  const goNext = () => {
+    setSelected(null);
+    setAnswerState("idle");
+    setIndex((i) => i + 1);
+  };
+
+  // Результат квиза сохраняем один раз, когда он закончился: ошибки на
+  // терминах копятся в карте слабых мест вместе с непересказанными идеями.
+  const isFinished = questions.length > 0 && index >= questions.length;
+  useEffect(() => {
+    if (!isFinished || isDemoId(id)) return;
+    apiFetch("/api/quiz-result", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ paragraphId: id, correct: score, total: questions.length, wrongTerms }),
+    }).catch((err) => console.error("quiz: результат не сохранился", err));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isFinished]);
 
   const choose = (option: string) => {
     if (answerState !== "idle" || !current) return;
@@ -60,14 +84,11 @@ function QuizContent({ id, initial }: { id: string; initial: Paragraph }) {
     if (correct) {
       playCorrectSound();
       setScore((s) => s + 1);
+      setTimeout(goNext, 900);
     } else {
       playIncorrectSound();
+      setWrongTerms((terms) => [...terms, current.term]);
     }
-    setTimeout(() => {
-      setSelected(null);
-      setAnswerState("idle");
-      setIndex((i) => i + 1);
-    }, 1100);
   };
 
   if (questions.length === 0) {
@@ -160,6 +181,22 @@ function QuizContent({ id, initial }: { id: string; initial: Paragraph }) {
               );
             })}
           </VStack>
+
+          {answerState === "incorrect" && selected && (
+            <Card padding={4} width="100%">
+              <VStack gap={2}>
+                <Text type="body" weight="bold">
+                  {current.termByDefinition[selected]
+                    ? `Это определение термина «${current.termByDefinition[selected]}»`
+                    : "Не то определение"}
+                </Text>
+                <Text type="supporting">
+                  «{current.term}» — это {current.correctAnswer}
+                </Text>
+                <Button label="Дальше →" variant="primary" onClick={goNext} />
+              </VStack>
+            </Card>
+          )}
         </VStack>
       </Center>
     </div>

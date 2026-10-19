@@ -11,17 +11,14 @@ export type StoredReview = {
   coveredIndices: number[];
   source?: "openai" | "nim" | "deepseek" | "heuristic";
   nextReviewOn?: string | null;
+  details?: { index: number; status: "missing" | "confused"; note?: string }[];
+  hintsUsed?: number;
 };
 
-export function storeReview(
-  id: string,
-  coveredIndices: number[],
-  source?: StoredReview["source"],
-  nextReviewOn?: string | null,
-) {
+export function storeReview(id: string, review: StoredReview) {
   if (typeof window === "undefined") return;
   try {
-    sessionStorage.setItem(key(id), JSON.stringify({ coveredIndices, source, nextReviewOn }));
+    sessionStorage.setItem(key(id), JSON.stringify(review));
   } catch (err) {
     console.error("review-store: не удалось сохранить", err);
   }
@@ -47,7 +44,12 @@ export async function loadLastReview(id: string): Promise<StoredReview | null> {
     const data = await res.json();
     const last = (data.attempts ?? [])[0];
     if (!last || !Array.isArray(last.covered_indices)) return null;
-    return { coveredIndices: last.covered_indices as number[], nextReviewOn: data.schedule?.dueOn ?? null };
+    return {
+      coveredIndices: last.covered_indices as number[],
+      nextReviewOn: data.schedule?.dueOn ?? null,
+      details: Array.isArray(last.verify_details) ? last.verify_details : undefined,
+      hintsUsed: typeof last.hints_used === "number" ? last.hints_used : undefined,
+    };
   } catch (err) {
     console.error("review-store: не удалось загрузить результат", err);
     return null;

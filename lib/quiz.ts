@@ -7,6 +7,9 @@ export type QuizQuestion = {
   term: string;
   correctAnswer: string;
   options: string[];
+  // Неверные варианты — определения других терминов: по ним после ошибки можно
+  // честно сказать, какому термину принадлежит выбранный ответ.
+  termByDefinition: Record<string, string>;
 };
 
 function shuffle<T>(items: T[]): T[] {
@@ -24,6 +27,7 @@ const MAX_OPTIONS = 4;
 export function buildQuizQuestions(termCards: { term: string; definition: string }[]): QuizQuestion[] {
   if (termCards.length < MIN_TERMS_FOR_QUIZ) return [];
   const allDefinitions = termCards.map((c) => c.definition);
+  const termByDefinition = Object.fromEntries(termCards.map((c) => [c.definition, c.term]));
 
   return shuffle(termCards).map((card) => {
     const distractorPool = allDefinitions.filter((d) => d !== card.definition);
@@ -32,6 +36,7 @@ export function buildQuizQuestions(termCards: { term: string; definition: string
       term: card.term,
       correctAnswer: card.definition,
       options: shuffle([card.definition, ...distractors]),
+      termByDefinition,
     };
   });
 }

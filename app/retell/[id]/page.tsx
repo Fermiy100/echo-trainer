@@ -403,7 +403,13 @@ function RetellContent({ id, initial }: { id: string; initial: Paragraph }) {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error || `HTTP ${res.status}`);
-      storeReview(paragraph.id, data.coveredIndices, data.source, data.nextReviewOn);
+      storeReview(paragraph.id, {
+        coveredIndices: data.coveredIndices,
+        source: data.source,
+        nextReviewOn: data.nextReviewOn,
+        details: data.details,
+        hintsUsed: revealedHintCount,
+      });
       // Пишем и локально: пока Neon не подключён, /api/verify честно ничего не
       // сохраняет на сервере — без этого история осталась бы вечно пустой.
       recordLocalAttempt({
@@ -464,13 +470,13 @@ function RetellContent({ id, initial }: { id: string; initial: Paragraph }) {
               onClick={startRecording}
             />
           </div>
-          {!speechSupported && (
-            <Button
-              label="Напечатать текст самому"
-              variant="ghost"
-              onClick={() => setPhase("reviewing")}
-            />
-          )}
+          {/* Равноправный способ, а не запасной выход: в классе или в
+              транспорте вслух пересказывать неудобно. */}
+          <Button
+            label={speechSupported ? "Не могу говорить — напечатаю" : "Напечатать текст самому"}
+            variant="ghost"
+            onClick={() => setPhase("reviewing")}
+          />
         </VStack>
       )}
 
