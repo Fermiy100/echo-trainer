@@ -209,6 +209,7 @@ export default function HistoryPage() {
                     key={entry.id}
                     label={entry.subject}
                     description={formatDate(entry.created_at)}
+                    href={entry.paragraph_id ? `/paragraph/${entry.paragraph_id}` : undefined}
                     endContent={
                       <Text
                         type="label"

@@ -396,6 +396,9 @@ function RetellContent({ id, initial }: { id: string; initial: Paragraph }) {
           keyPoints: paragraph.keyPoints,
           transcript,
           subject: paragraph.subject,
+          paragraphId: paragraph.id,
+          mode,
+          hintsUsed: revealedHintCount,
         }),
       });
       const data = await res.json();

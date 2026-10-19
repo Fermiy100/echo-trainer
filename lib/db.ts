@@ -32,11 +32,29 @@ async function ensureSchema() {
       created_at TIMESTAMPTZ NOT NULL DEFAULT now()
     )
   `;
+  // Сам параграф (разбор, термины, ключевые идеи) — чтобы к нему можно было
+  // вернуться завтра, а не только пока открыта вкладка. Фото и текст пересказа
+  // НЕ храним: нужен только производный разбор и индексы названных идей.
+  await sql`
+    CREATE TABLE IF NOT EXISTS paragraphs (
+      id UUID PRIMARY KEY,
+      student_id TEXT NOT NULL,
+      subject TEXT,
+      payload JSONB NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    )
+  `;
+  await sql`CREATE INDEX IF NOT EXISTS paragraphs_student_idx ON paragraphs (student_id, created_at DESC)`;
+  await sql`ALTER TABLE attempts ADD COLUMN IF NOT EXISTS paragraph_id UUID REFERENCES paragraphs(id) ON DELETE SET NULL`;
+  await sql`ALTER TABLE attempts ADD COLUMN IF NOT EXISTS covered_indices JSONB`;
+  await sql`ALTER TABLE attempts ADD COLUMN IF NOT EXISTS mode TEXT`;
+  await sql`ALTER TABLE attempts ADD COLUMN IF NOT EXISTS hints_used INT NOT NULL DEFAULT 0`;
   schemaReady = true;
 }
 
 export type AttemptRow = {
   id: number;
+  paragraph_id?: string | null;
   subject: string;
   covered_count: number;
   total_count: number;
@@ -44,34 +62,102 @@ export type AttemptRow = {
   missed_points?: string[];
 };
 
-export async function saveAttempt(
-  studentId: string,
-  subject: string,
-  coveredCount: number,
-  totalCount: number,
-  missedPoints: string[] = [],
-) {
+export type SaveAttemptInput = {
+  studentId: string;
+  subject: string;
+  coveredCount: number;
+  totalCount: number;
+  missedPoints?: string[];
+  paragraphId?: string | null;
+  coveredIndices?: number[];
+  mode?: string | null;
+  hintsUsed?: number;
+};
+
+export async function saveAttempt(input: SaveAttemptInput) {
   if (!sql) return null;
   await ensureSchema();
   const [row] = await sql`
-    INSERT INTO attempts (student_id, subject, covered_count, total_count, missed_points)
-    VALUES (${studentId}, ${subject}, ${coveredCount}, ${totalCount}, ${JSON.stringify(missedPoints)}::jsonb)
-    RETURNING id, subject, covered_count, total_count, created_at, missed_points
+    INSERT INTO attempts (student_id, subject, covered_count, total_count, missed_points,
+                          paragraph_id, covered_indices, mode, hints_used)
+    VALUES (${input.studentId}, ${input.subject}, ${input.coveredCount}, ${input.totalCount},
+            ${JSON.stringify(input.missedPoints ?? [])}::jsonb,
+            ${input.paragraphId ?? null}, ${input.coveredIndices ? JSON.stringify(input.coveredIndices) : null}::jsonb,
+            ${input.mode ?? null}, ${input.hintsUsed ?? 0})
+    RETURNING id, paragraph_id, subject, covered_count, total_count, created_at, missed_points
   `;
   return row as AttemptRow;
 }
 
+// Одна строка на параграф (последняя попытка): повторы одного и того же
+// параграфа не должны раздувать "параграфов пройдено" и список истории.
+// Старые попытки без paragraph_id остаются отдельными строками.
 export async function getHistory(studentId: string, limit = 20): Promise<AttemptRow[] | null> {
   if (!sql) return null;
   await ensureSchema();
   const rows = await sql`
-    SELECT id, subject, covered_count, total_count, created_at
-    FROM attempts
-    WHERE student_id = ${studentId}
+    SELECT * FROM (
+      SELECT DISTINCT ON (COALESCE(paragraph_id::text, id::text))
+        id, paragraph_id, subject, covered_count, total_count, created_at
+      FROM attempts
+      WHERE student_id = ${studentId}
+      ORDER BY COALESCE(paragraph_id::text, id::text), created_at DESC
+    ) latest
     ORDER BY created_at DESC
     LIMIT ${limit}
   `;
   return rows as AttemptRow[];
+}
+
+export type StoredParagraph = { id: string; subject: string | null; payload: Record<string, unknown>; createdAt: string };
+
+export async function saveParagraph(
+  studentId: string,
+  id: string,
+  subject: string | null,
+  payload: Record<string, unknown>,
+): Promise<boolean> {
+  if (!sql) return false;
+  await ensureSchema();
+  await sql`
+    INSERT INTO paragraphs (id, student_id, subject, payload)
+    VALUES (${id}, ${studentId}, ${subject}, ${JSON.stringify(payload)}::jsonb)
+  `;
+  return true;
+}
+
+export async function getParagraphForStudent(studentId: string, id: string): Promise<StoredParagraph | null> {
+  if (!sql) return null;
+  await ensureSchema();
+  const [row] = await sql`
+    SELECT id, subject, payload, created_at FROM paragraphs
+    WHERE id = ${id} AND student_id = ${studentId}
+  `;
+  if (!row) return null;
+  return { id: row.id as string, subject: row.subject as string | null, payload: row.payload as Record<string, unknown>, createdAt: row.created_at as string };
+}
+
+export type ParagraphAttempt = {
+  id: number;
+  covered_count: number;
+  total_count: number;
+  covered_indices: number[] | null;
+  hints_used: number;
+  mode: string | null;
+  created_at: string;
+};
+
+export async function getParagraphAttempts(studentId: string, paragraphId: string, limit = 10): Promise<ParagraphAttempt[]> {
+  if (!sql) return [];
+  await ensureSchema();
+  const rows = await sql`
+    SELECT id, covered_count, total_count, covered_indices, hints_used, mode, created_at
+    FROM attempts
+    WHERE student_id = ${studentId} AND paragraph_id = ${paragraphId}
+    ORDER BY created_at DESC
+    LIMIT ${limit}
+  `;
+  return rows as ParagraphAttempt[];
 }
 
 /** Считает дни подряд с хотя бы одной попыткой, назад от сегодня (или вчера,
@@ -106,9 +192,13 @@ export async function getStudentSummary(studentId: string): Promise<StudentSumma
   const allDates = await sql`
     SELECT created_at FROM attempts WHERE student_id = ${studentId}
   `;
+  const [distinct] = await sql`
+    SELECT COUNT(DISTINCT COALESCE(paragraph_id::text, id::text))::int AS n
+    FROM attempts WHERE student_id = ${studentId}
+  `;
   return {
     entries,
-    totalParagraphs: allDates.length,
+    totalParagraphs: (distinct?.n as number) ?? 0,
     streakDays: computeStreakDays(allDates.map((r) => r.created_at as string)),
   };
 }

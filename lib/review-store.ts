@@ -1,6 +1,8 @@
-// Передаёт результат /api/verify из /retell в /review — тот же паттерн,
-// что и paragraph-store.ts, и по той же причине: это один экранный переход,
-// не постоянные данные.
+// Передаёт результат /api/verify из /retell в /review мгновенно (sessionStorage).
+// Постоянный источник — последняя попытка на сервере (loadLastReview): так
+// результат открывается и после закрытой вкладки, и из истории.
+import { apiFetch } from "./client-session";
+
 function key(id: string) {
   return `echo:review:${id}`;
 }
@@ -26,6 +28,22 @@ export function readReview(id: string): StoredReview | null {
     return raw ? (JSON.parse(raw) as StoredReview) : null;
   } catch (err) {
     console.error("review-store: не удалось прочитать", err);
+    return null;
+  }
+}
+
+export async function loadLastReview(id: string): Promise<StoredReview | null> {
+  const cached = readReview(id);
+  if (cached) return cached;
+  try {
+    const res = await apiFetch(`/api/paragraphs/${encodeURIComponent(id)}`);
+    if (!res.ok) return null;
+    const data = await res.json();
+    const last = (data.attempts ?? [])[0];
+    if (!last || !Array.isArray(last.covered_indices)) return null;
+    return { coveredIndices: last.covered_indices as number[] };
+  } catch (err) {
+    console.error("review-store: не удалось загрузить результат", err);
     return null;
   }
 }

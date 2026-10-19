@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { createHash, randomUUID } from "node:crypto";
 import { getExplanation } from "@/lib/ai/fallback";
 import { getCached, setCached, checkRateLimit } from "@/lib/cache";
+import { saveParagraph } from "@/lib/db";
+import { getSessionStudentId } from "@/lib/session";
 
 // ~10MB в base64 на фото — с запасом покрывает даже несжатое фото с телефона.
 const MAX_IMAGE_DATA_URL_LENGTH = 14_000_000;
@@ -64,9 +66,27 @@ export async function POST(req: NextRequest) {
   hash.update(String(interest ?? ""));
   const cacheKey = `explain:${hash.digest("hex")}`;
 
+  // Каждый разбор получает свой id и (если есть сессия и база) сохраняется за
+  // учеником — к нему можно вернуться из истории и через неделю. Запасной
+  // офлайн-пример не сохраняем: это не параграф ученика.
+  const studentId = getSessionStudentId(req);
+  const persist = async (id: string, payload: Record<string, unknown>) => {
+    if (!studentId || payload.source === "offline-example") return;
+    const { id: _ignored, cached: _cached, ...rest } = payload;
+    void _ignored;
+    void _cached;
+    try {
+      await saveParagraph(studentId, id, typeof rest.subject === "string" ? rest.subject : null, rest);
+    } catch (err) {
+      console.error("explain: не удалось сохранить параграф", err);
+    }
+  };
+
   const cached = await getCached<Record<string, unknown>>(cacheKey);
   if (cached) {
-    return NextResponse.json({ id: randomUUID(), ...cached, cached: true });
+    const id = randomUUID();
+    await persist(id, cached);
+    return NextResponse.json({ id, ...cached, cached: true });
   }
 
   const result = await getExplanation(imageDataUrls as string[], interest);
@@ -76,5 +96,7 @@ export async function POST(req: NextRequest) {
     await setCached(cacheKey, result);
   }
 
-  return NextResponse.json({ id: randomUUID(), ...result, cached: false });
+  const id = randomUUID();
+  await persist(id, result as unknown as Record<string, unknown>);
+  return NextResponse.json({ id, ...result, cached: false });
 }

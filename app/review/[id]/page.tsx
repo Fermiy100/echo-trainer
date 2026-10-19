@@ -16,7 +16,7 @@ import { UnderstandingRing } from "@/components/ui/UnderstandingRing";
 import { isDemoId, type Paragraph } from "@/lib/mock-data";
 import { useParagraph } from "@/lib/hooks/useParagraph";
 import { ParagraphMissing, ParagraphLoading } from "@/components/ui/ParagraphMissing";
-import { readReview, type StoredReview } from "@/lib/review-store";
+import { loadLastReview, type StoredReview } from "@/lib/review-store";
 import { apiFetch } from "@/lib/client-session";
 import { isPro } from "@/lib/pro";
 import { pluralizeRu } from "@/lib/pluralize";
@@ -42,7 +42,13 @@ function ReviewContent({ id, paragraph }: { id: string; paragraph: Paragraph }) 
   const [weakSpotCount, setWeakSpotCount] = useState<number | null>(null);
 
   useEffect(() => {
-    setStoredReview(readReview(id) ?? (isDemoId(id) ? DEMO_REVIEW : null));
+    let cancelled = false;
+    loadLastReview(id).then((loaded) => {
+      if (!cancelled) setStoredReview(loaded ?? (isDemoId(id) ? DEMO_REVIEW : null));
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [id]);
 
   useEffect(() => {
