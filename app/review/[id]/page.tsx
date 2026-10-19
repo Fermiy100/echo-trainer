@@ -20,6 +20,7 @@ import { loadLastReview, type StoredReview } from "@/lib/review-store";
 import { apiFetch } from "@/lib/client-session";
 import { isPro } from "@/lib/pro";
 import { pluralizeRu } from "@/lib/pluralize";
+import { dateInMoscow, describeDue } from "@/lib/schedule";
 import styles from "./page.module.css";
 
 // Только для явного /demo: у настоящего параграфа без сохранённого результата
@@ -107,6 +108,14 @@ function ReviewContent({ id, paragraph }: { id: string; paragraph: Paragraph }) 
           <Center>
             <UnderstandingRing covered={covered} total={total} />
           </Center>
+
+          {review.nextReviewOn && (
+            <Banner
+              status="info"
+              title={`Вернёмся к этому параграфу ${describeDue(review.nextReviewOn, dateInMoscow())}`}
+              description="Повтор через несколько дней запоминается лучше, чем ещё один заход подряд. Он появится на главной в блоке «На сегодня»."
+            />
+          )}
 
           <VStack gap={1} hAlign="center">
             <Heading level={1} justify="center">

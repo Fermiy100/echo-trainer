@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getParagraphForStudent, getParagraphAttempts } from "@/lib/db";
+import { getParagraphForStudent, getParagraphAttempts, getScheduleRow } from "@/lib/db";
 import { getSessionStudentId } from "@/lib/session";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -19,9 +19,13 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   if (!stored) {
     return NextResponse.json({ error: "Параграф не найден" }, { status: 404 });
   }
-  const attempts = await getParagraphAttempts(studentId, id);
+  const [attempts, schedule] = await Promise.all([
+    getParagraphAttempts(studentId, id),
+    getScheduleRow(studentId, id),
+  ]);
   return NextResponse.json({
     paragraph: { ...stored.payload, id: stored.id, subject: stored.subject },
     attempts,
+    schedule,
   });
 }

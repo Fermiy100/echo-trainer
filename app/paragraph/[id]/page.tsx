@@ -16,6 +16,7 @@ import { ParagraphMissing, ParagraphLoading } from "@/components/ui/ParagraphMis
 import { useParagraph } from "@/lib/hooks/useParagraph";
 import { apiFetch } from "@/lib/client-session";
 import { pluralizeRu } from "@/lib/pluralize";
+import { dateInMoscow, describeDue } from "@/lib/schedule";
 import type { Paragraph } from "@/lib/mock-data";
 
 type Attempt = {
@@ -41,11 +42,15 @@ export default function ParagraphPage({ params }: { params: Promise<{ id: string
 function ParagraphContent({ id, paragraph }: { id: string; paragraph: Paragraph }) {
   const router = useRouter();
   const [attempts, setAttempts] = useState<Attempt[] | null>(null);
+  const [dueOn, setDueOn] = useState<string | null>(null);
 
   useEffect(() => {
     apiFetch(`/api/paragraphs/${encodeURIComponent(id)}`)
       .then((res) => (res.ok ? res.json() : { attempts: [] }))
-      .then((data) => setAttempts(data.attempts ?? []))
+      .then((data) => {
+        setAttempts(data.attempts ?? []);
+        setDueOn(data.schedule?.dueOn ?? null);
+      })
       .catch((err) => {
         console.error("paragraph: не удалось загрузить попытки", err);
         setAttempts([]);
@@ -82,6 +87,7 @@ function ParagraphContent({ id, paragraph }: { id: string; paragraph: Paragraph 
                   </Text>
                   <Text type="supporting" size="xsm">
                     {attempts.length} {pluralizeRu(attempts.length, "попытка", "попытки", "попыток")}
+                    {dueOn ? ` · повтор ${describeDue(dueOn, dateInMoscow())}` : ""}
                   </Text>
                 </VStack>
               </StackItem>

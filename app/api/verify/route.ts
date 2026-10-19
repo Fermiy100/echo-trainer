@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getVerification } from "@/lib/ai/fallback";
 import { checkRateLimit } from "@/lib/cache";
-import { saveAttempt, getParagraphForStudent } from "@/lib/db";
+import { saveAttempt, getParagraphForStudent, getScheduleRow, upsertScheduleRow } from "@/lib/db";
+import { dateInMoscow, effectiveRatio, nextSchedule, updateMissedIndices } from "@/lib/schedule";
 import { getSessionStudentId } from "@/lib/session";
 
 // Разумные потолки на пересказ (90с речи — это в разы меньше) и число ключевых
@@ -79,5 +80,25 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  return NextResponse.json(result);
+  // Расписание повторов: только для сохранённых параграфов ученика.
+  let schedule: { stage: number; dueOn: string } | null = null;
+  if (studentId && savedParagraphId) {
+    try {
+      const hints = Number.isInteger(hintsUsed) && hintsUsed >= 0 && hintsUsed <= 50 ? hintsUsed : 0;
+      const prevRow = await getScheduleRow(studentId, savedParagraphId);
+      const missedIndices = updateMissedIndices(
+        keyPoints.length,
+        result.coveredIndices,
+        typeof mode === "string" ? mode : null,
+        prevRow?.missedIndices ?? null,
+      );
+      const ratio = effectiveRatio(keyPoints.length - missedIndices.length, keyPoints.length, hints);
+      schedule = nextSchedule(prevRow ? { stage: prevRow.stage, dueOn: prevRow.dueOn } : null, ratio, dateInMoscow());
+      await upsertScheduleRow(studentId, savedParagraphId, { ...schedule, missedIndices, lastRatio: ratio });
+    } catch (err) {
+      console.error("verify: не удалось обновить расписание повторов", err);
+    }
+  }
+
+  return NextResponse.json({ ...result, nextReviewOn: schedule?.dueOn ?? null });
 }

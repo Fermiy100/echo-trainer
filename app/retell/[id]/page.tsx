@@ -403,7 +403,7 @@ function RetellContent({ id, initial }: { id: string; initial: Paragraph }) {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error || `HTTP ${res.status}`);
-      storeReview(paragraph.id, data.coveredIndices, data.source);
+      storeReview(paragraph.id, data.coveredIndices, data.source, data.nextReviewOn);
       // Пишем и локально: пока Neon не подключён, /api/verify честно ничего не
       // сохраняет на сервере — без этого история осталась бы вечно пустой.
       recordLocalAttempt({

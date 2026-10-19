@@ -49,6 +49,20 @@ async function ensureSchema() {
   await sql`ALTER TABLE attempts ADD COLUMN IF NOT EXISTS covered_indices JSONB`;
   await sql`ALTER TABLE attempts ADD COLUMN IF NOT EXISTS mode TEXT`;
   await sql`ALTER TABLE attempts ADD COLUMN IF NOT EXISTS hints_used INT NOT NULL DEFAULT 0`;
+  // Расписание повторов: одна строка на параграф ученика (см. lib/schedule.ts).
+  // due_on — дата по Москве; missed_indices — что не назвал в последний раз.
+  await sql`
+    CREATE TABLE IF NOT EXISTS review_schedule (
+      paragraph_id UUID PRIMARY KEY REFERENCES paragraphs(id) ON DELETE CASCADE,
+      student_id TEXT NOT NULL,
+      stage INT NOT NULL DEFAULT 0,
+      due_on DATE NOT NULL,
+      last_ratio REAL,
+      missed_indices JSONB NOT NULL DEFAULT '[]'::jsonb,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    )
+  `;
+  await sql`CREATE INDEX IF NOT EXISTS review_due_idx ON review_schedule (student_id, due_on)`;
   schemaReady = true;
 }
 
@@ -319,4 +333,62 @@ export async function adoptStudentData(fromId: string, toId: string): Promise<vo
       AND NOT EXISTS (SELECT 1 FROM parent_codes WHERE student_id = ${toId})
   `;
   await sql`DELETE FROM parent_codes WHERE student_id = ${fromId}`;
+}
+
+export type ScheduleRow = { stage: number; dueOn: string; missedIndices: number[] };
+
+export async function getScheduleRow(studentId: string, paragraphId: string): Promise<ScheduleRow | null> {
+  if (!sql) return null;
+  await ensureSchema();
+  const [row] = await sql`
+    SELECT stage, due_on::text AS due_on, missed_indices FROM review_schedule
+    WHERE paragraph_id = ${paragraphId} AND student_id = ${studentId}
+  `;
+  if (!row) return null;
+  return { stage: row.stage as number, dueOn: row.due_on as string, missedIndices: (row.missed_indices as number[]) ?? [] };
+}
+
+export async function upsertScheduleRow(
+  studentId: string,
+  paragraphId: string,
+  row: ScheduleRow & { lastRatio: number },
+): Promise<void> {
+  if (!sql) return;
+  await ensureSchema();
+  await sql`
+    INSERT INTO review_schedule (paragraph_id, student_id, stage, due_on, last_ratio, missed_indices, updated_at)
+    VALUES (${paragraphId}, ${studentId}, ${row.stage}, ${row.dueOn}::date, ${row.lastRatio},
+            ${JSON.stringify(row.missedIndices)}::jsonb, now())
+    ON CONFLICT (paragraph_id) DO UPDATE SET
+      stage = EXCLUDED.stage, due_on = EXCLUDED.due_on, last_ratio = EXCLUDED.last_ratio,
+      missed_indices = EXCLUDED.missed_indices, updated_at = now()
+  `;
+}
+
+export type DueItem = { paragraphId: string; subject: string | null; stage: number; dueOn: string; missedIndices: number[] };
+
+export async function getDueReviews(studentId: string, today: string, limit = 10): Promise<{ due: DueItem[]; nextDueOn: string | null } | null> {
+  if (!sql) return null;
+  await ensureSchema();
+  const rows = await sql`
+    SELECT rs.paragraph_id, p.subject, rs.stage, rs.due_on::text AS due_on, rs.missed_indices
+    FROM review_schedule rs JOIN paragraphs p ON p.id = rs.paragraph_id
+    WHERE rs.student_id = ${studentId} AND rs.due_on <= ${today}::date
+    ORDER BY rs.due_on ASC
+    LIMIT ${limit}
+  `;
+  const [next] = await sql`
+    SELECT MIN(due_on)::text AS due_on FROM review_schedule
+    WHERE student_id = ${studentId} AND due_on > ${today}::date
+  `;
+  return {
+    due: rows.map((r) => ({
+      paragraphId: r.paragraph_id as string,
+      subject: r.subject as string | null,
+      stage: r.stage as number,
+      dueOn: r.due_on as string,
+      missedIndices: (r.missed_indices as number[]) ?? [],
+    })),
+    nextDueOn: (next?.due_on as string | null) ?? null,
+  };
 }
