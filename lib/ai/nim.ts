@@ -15,7 +15,7 @@ import { extractJson } from "./json";
 import { ProviderError, type ExplainResult, type VerifyResult } from "./types";
 
 const NIM_BASE_URL = "https://integrate.api.nvidia.com/v1";
-const VISION_MODEL = process.env.NVIDIA_NIM_VISION_MODEL || "meta/llama-3.2-11b-vision-instruct";
+const VISION_MODEL = process.env.NVIDIA_NIM_VISION_MODEL || "nvidia/nemotron-3.5-super-vl-120b-a12b";
 // Каталог NIM для бесплатных аккаунтов сильно уже полного списка на сайте — большинство
 // «отдельных» текстовых моделей (deepseek-v3.x, llama-3.1/3.3-instruct, mistral, gemma)
 // возвращают 404 "not found for account". Vision-модель отвечает и на чисто текстовые
@@ -46,7 +46,17 @@ async function chatCompletion(model: string, messages: unknown, apiKey: string) 
       // особенно на длинных параграфах; 0.15 заметно надёжнее для структурированного вывода.
       // 2048 — с запасом на дословную транскрипцию плотной страницы (математика
       // с дробями, теоремами и т.д. занимает заметно больше токенов, чем связный текст).
-      body: JSON.stringify({ model, messages, temperature: 0.15, max_tokens: 2048 }),
+      body: JSON.stringify({
+        model,
+        messages,
+        temperature: 0.15,
+        max_tokens: 2048,
+        // Nemotron включается в рассуждения по умолчанию. На небольшом лимите
+        // токенов это оставляет content пустым, поэтому для JSON-ответа
+        // отключаем thinking и отдаём лимит непосредственно полезному ответу.
+        chat_template_kwargs: { enable_thinking: false },
+        reasoning_effort: "low",
+      }),
       signal: controller.signal,
     });
     if (!res.ok) {

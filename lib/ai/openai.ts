@@ -10,7 +10,7 @@ import {
   buildAskSystemPrompt,
   buildRewordSystemPrompt,
 } from "@/lib/prompts";
-import { ProviderError, type ExplainResult, type VerifyResult } from "./types";
+import { normalizeExplainResult, normalizeVerifyResult, ProviderError, type ExplainResult, type VerifyResult } from "./types";
 
 const OPENAI_BASE_URL = "https://api.openai.com/v1";
 const MODEL = process.env.OPENAI_MODEL || "gpt-4o-mini";
@@ -62,7 +62,7 @@ export async function explainFromImage(imageDataUrls: string[], interest?: strin
     ? `Вот ${imageDataUrls.length} фото одного параграфа учебника подряд (по порядку):`
     : "Вот фото страницы учебника:";
 
-  const result = await chatCompletionAsJson<ExplainResult>(
+  const result = normalizeExplainResult(await chatCompletionAsJson<unknown>(
     [
       { role: "system", content: systemPrompt },
       {
@@ -74,7 +74,7 @@ export async function explainFromImage(imageDataUrls: string[], interest?: strin
       },
     ],
     apiKey,
-  );
+  ));
   if (result.unreadable) {
     throw new ProviderError("openai", "Модель пометила фото как нечитаемое");
   }
@@ -83,13 +83,13 @@ export async function explainFromImage(imageDataUrls: string[], interest?: strin
 
 export async function verifyRetell(keyPoints: string[], transcript: string): Promise<VerifyResult> {
   const apiKey = requireApiKey();
-  return chatCompletionAsJson<VerifyResult>(
+  return normalizeVerifyResult(await chatCompletionAsJson<unknown>(
     [
       { role: "system", content: VERIFY_SYSTEM_PROMPT },
       { role: "user", content: buildVerifyUserPrompt(keyPoints, transcript) },
     ],
     apiKey,
-  );
+  ));
 }
 
 async function chatCompletionText(messages: unknown, apiKey: string): Promise<string> {

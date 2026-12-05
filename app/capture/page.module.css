@@ -22,7 +22,23 @@
 }
 
 .hiddenInput {
-  display: none;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.galleryButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 var(--spacing-4, 16px);
+  color: var(--color-text-primary);
+  font: inherit;
+  cursor: pointer;
 }
 
 .frame {
@@ -107,4 +123,44 @@
 .thumbRemove:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+.processingStatus {
+  display: grid;
+  gap: var(--spacing-2, 8px);
+  padding: var(--spacing-3, 12px);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-element);
+  background: var(--color-background-surface);
+}
+
+.processingHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-2, 8px);
+}
+
+.progressTrack {
+  height: 6px;
+  overflow: hidden;
+  border-radius: var(--radius-full, 9999px);
+  background: var(--color-background-subtle);
+}
+
+.progressFill {
+  width: 42%;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-interactive-primary);
+  animation: progress-slide 1.4s ease-in-out infinite;
+}
+
+@keyframes progress-slide {
+  0% { transform: translateX(-120%); }
+  100% { transform: translateX(260%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .progressFill { animation: none; width: 68%; }
 }

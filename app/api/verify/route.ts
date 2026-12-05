@@ -61,8 +61,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Пересказ слишком длинный" }, { status: 413 });
   }
 
-  const ip = req.headers.get("x-forwarded-for") ?? "local";
-  const allowed = await checkRateLimit(`verify:${ip}`);
+  const ip = req.headers.get("x-forwarded-for") ?? req.headers.get("x-real-ip") ?? "local";
+  const allowed = await checkRateLimit(`verify:${studentId ?? ip}`);
   if (!allowed) {
     return NextResponse.json(
       { error: "Сейчас многолюдно, попробуй через минуту" },

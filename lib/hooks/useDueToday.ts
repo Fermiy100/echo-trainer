@@ -20,23 +20,27 @@ export function retellHrefForDue(item: DueItem): string {
   return `/retell/${item.paragraphId}?mode=battle`;
 }
 
-export function useDueToday(): { isLoading: boolean; due: DueItem[]; nextDueOn: string | null } {
-  const [state, setState] = useState<{ isLoading: boolean; due: DueItem[]; nextDueOn: string | null }>({
+export function useDueToday(): { isLoading: boolean; due: DueItem[]; nextDueOn: string | null; error: string | null } {
+  const [state, setState] = useState<{ isLoading: boolean; due: DueItem[]; nextDueOn: string | null; error: string | null }>({
     isLoading: true,
     due: [],
     nextDueOn: null,
+    error: null,
   });
 
   useEffect(() => {
     let cancelled = false;
     apiFetch("/api/review/today")
-      .then((res) => (res.ok ? res.json() : { due: [], nextDueOn: null }))
+      .then(async (res) => {
+        if (res.ok) return { ...(await res.json()), error: null };
+        return { due: [], nextDueOn: null, error: "Не удалось загрузить расписание повторений" };
+      })
       .then((data) => {
-        if (!cancelled) setState({ isLoading: false, due: data.due ?? [], nextDueOn: data.nextDueOn ?? null });
+        if (!cancelled) setState({ isLoading: false, due: data.due ?? [], nextDueOn: data.nextDueOn ?? null, error: data.error ?? null });
       })
       .catch((err) => {
         console.error("useDueToday: /api/review/today недоступен", err);
-        if (!cancelled) setState({ isLoading: false, due: [], nextDueOn: null });
+        if (!cancelled) setState({ isLoading: false, due: [], nextDueOn: null, error: "Не удалось загрузить расписание повторений" });
       });
     return () => {
       cancelled = true;

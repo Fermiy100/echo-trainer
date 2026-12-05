@@ -14,13 +14,14 @@ import { IconButton } from "@astryxdesign/core/IconButton";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Banner } from "@astryxdesign/core/Banner";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { type Paragraph } from "@/lib/mock-data";
+import { getDemoParagraph, isDemoId, type Paragraph } from "@/lib/mock-data";
 import { useParagraph } from "@/lib/hooks/useParagraph";
 import { ParagraphMissing, ParagraphLoading } from "@/components/ui/ParagraphMissing";
 import { getRussianVoice } from "@/lib/tts";
 import { TermCard } from "@/components/ui/TermCard";
 import { checkAskQuota, recordAsk, checkRewordQuota, recordReword, isPro, type QuotaCheck } from "@/lib/pro";
 import { ProPaywallDialog } from "@/components/ui/ProPaywallDialog";
+import { apiFetch } from "@/lib/client-session";
 import styles from "./page.module.css";
 
 function escapeRegExp(value: string) {
@@ -54,6 +55,7 @@ type QaEntry = { question: string; answer: string };
 export default function ExplainPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const state = useParagraph(id);
+  if (isDemoId(id)) return <ExplainContent key={id} id={id} initial={getDemoParagraph(id)} />;
   if (state.status === "loading") return <ParagraphLoading />;
   if (state.status === "missing") return <ParagraphMissing />;
   return <ExplainContent key={id} id={id} initial={state.paragraph} />;
@@ -105,7 +107,7 @@ function ExplainContent({ id, initial }: { id: string; initial: Paragraph }) {
     setIsRewording(true);
     setRewordError(null);
     try {
-      const res = await fetch("/api/reword", {
+      const res = await apiFetch("/api/reword", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ explanationText: fullText }),
@@ -151,7 +153,7 @@ function ExplainContent({ id, initial }: { id: string; initial: Paragraph }) {
     setIsAsking(true);
     setAskError(null);
     try {
-      const res = await fetch("/api/ask", {
+      const res = await apiFetch("/api/ask", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ explanationText: fullText, question: q }),

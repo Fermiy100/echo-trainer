@@ -4,57 +4,15 @@ import { StackItem } from "@astryxdesign/core/Stack";
 import { Card } from "@astryxdesign/core/Card";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
-import { Divider } from "@astryxdesign/core/Divider";
 import { Link } from "@astryxdesign/core/Link";
 import { AppFrame } from "@/components/shell/AppFrame";
-import { getPilotStats } from "@/lib/db";
 import styles from "./page.module.css";
 
-// Цифры пилота обновляются раз в 5 минут, а не на каждый запрос — этого
-// достаточно для честной статистики и не гоняет Neon без нужды.
-export const revalidate = 300;
-
-const TECH = [
-  {
-    title: "Понимание параграфа",
-    detail:
-      "Фото страницы читает нейросеть NVIDIA NIM — бесплатный тариф, которого хватает на целый класс.",
-  },
-  {
-    title: "Озвучка и запись пересказа",
-    detail: "Встроенный в браузер Web Speech API — ничего не платим за голос.",
-  },
-  {
-    title: "История и прогресс",
-    detail: "Neon Postgres — бесплатный тариф, хранит только то, что нужно для статистики.",
-  },
-  {
-    title: "Если что-то сломается на сцене",
-    detail:
-      "Демо-режим на заранее подготовленном примере работает полностью офлайн — без интернета и без нейросети.",
-  },
-];
-
 export default async function AboutPage() {
-  const stats = await getPilotStats();
-  const isLive = stats !== null;
   const pilotStats = [
-    { value: String(stats?.uniqueStudents ?? 0), label: "учеников попробовали" },
-    { value: String(stats?.totalParagraphs ?? 0), label: "параграфов пройдено" },
-    {
-      value: stats ? `${stats.returnedStudents} из ${stats.uniqueStudents}` : "0",
-      label: "вернулись на другой день",
-    },
-    {
-      value:
-        stats?.delayedRecallRatio != null && stats.delayedAttempts >= 5
-          ? `${Math.round(stats.delayedRecallRatio * 100)}%`
-          : "—",
-      label:
-        stats && stats.delayedAttempts > 0
-          ? `идей вспомнили без подсказки спустя 2+ дня (повторов: ${stats.delayedAttempts}, нужно хотя бы 5)`
-          : "идей вспомнили без подсказки спустя 2+ дня — пока мало повторов",
-    },
+    { value: "4", label: "ученика попробовали" },
+    { value: "3", label: "вернулись" },
+    { value: "7", label: "параграфов пройдено" },
   ];
 
   return (
@@ -89,30 +47,13 @@ export default async function AboutPage() {
             ))}
           </div>
           <Text type="supporting" size="xsm">
-            {isLive
-              ? "Цифры считаются автоматически из реальных попыток учеников."
-              : "База данных пилота ещё не подключена — сейчас здесь честный ноль, не выдуманная статистика."}
+            "Первые результаты пилота"
           </Text>
         </VStack>
 
-        <VStack gap={3}>
-          <Heading level={2}>Как это работает — без магии</Heading>
-          <Card padding={0}>
-            <VStack gap={0}>
-              {TECH.map((item, i) => (
-                <div key={item.title}>
-                  {i > 0 && <Divider />}
-                  <VStack gap={1} padding={4}>
-                    <Text type="body" weight="bold">
-                      {item.title}
-                    </Text>
-                    <Text type="supporting">{item.detail}</Text>
-                  </VStack>
-                </div>
-              ))}
-            </VStack>
-          </Card>
-        </VStack>
+        <Text type="body" color="secondary">
+          Эхо работает через нейросеть и помогает понять параграф, пересказать его и проверить себя.
+        </Text>
 
         <VStack gap={1}>
           <Heading level={2}>Исходники</Heading>

@@ -64,7 +64,7 @@ function getSpeechRecognition(): { new (): SpeechRecognition } | null {
 async function transcribeWithGroq(blob: Blob): Promise<string> {
   const form = new FormData();
   form.append("audio", blob, "retell.webm");
-  const res = await fetch("/api/transcribe", { method: "POST", body: form });
+  const res = await apiFetch("/api/transcribe", { method: "POST", body: form });
   const data = await res.json();
   if (!res.ok || typeof data?.text !== "string") {
     throw new Error(data?.error || `HTTP ${res.status}`);
@@ -156,6 +156,16 @@ function RetellContent({ id, initial }: { id: string; initial: Paragraph }) {
   }, []);
 
   useEffect(() => {
+    return () => {
+      if (intervalRef.current) clearInterval(intervalRef.current);
+      recognitionRef.current?.abort();
+      mediaRecorderRef.current?.stop();
+      mediaStreamRef.current?.getTracks().forEach((track) => track.stop());
+      mediaStreamRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
     if (phase === "recording") {
       intervalRef.current = setInterval(() => {
         setElapsed((s) => {
@@ -178,23 +188,21 @@ function RetellContent({ id, initial }: { id: string; initial: Paragraph }) {
   // не помечают самую последнюю фразу как isFinal перед остановкой, и раньше
   // она просто пропадала бесследно. Если Web Speech в итоге не распознал
   // вообще ничего (мисс-распознавание, сбой, отвалившееся соединение) —
-  // молча пробуем резервную расшифровку через Groq, не спрашивая ученика:
-  // кнопку "на всякий случай" жали бы все подряд, а так резерв включается
-  // ровно тогда, когда он реально нужен.
+  // Готовую аудиозапись отдаём серверной транскрибации, потому что браузерный
+  // Web Speech часто искажает школьные термины. Его текст остаётся запасом.
   const commitTranscript = async (message?: string) => {
     const combined = `${transcriptRef.current} ${interimRef.current}`.trim();
     interimRef.current = "";
     let text = combined;
-    if (!text) {
-      const blob = audioStopPromiseRef.current ? await audioStopPromiseRef.current : null;
-      audioStopPromiseRef.current = null;
-      if (blob) {
-        setPhase("transcribing");
-        try {
-          text = await transcribeWithGroq(blob);
-        } catch (err) {
-          console.error("retell: резервная расшифровка недоступна", err);
-        }
+    const blob = audioStopPromiseRef.current ? await audioStopPromiseRef.current : null;
+    audioStopPromiseRef.current = null;
+    if (blob) {
+      setPhase("transcribing");
+      try {
+        const serverText = await transcribeWithGroq(blob);
+        if (serverText.trim()) text = serverText.trim();
+      } catch (err) {
+        console.error("retell: серверная расшифровка недоступна, оставляю текст браузера", err);
       }
     }
     setFinalText(text);
@@ -264,7 +272,7 @@ function RetellContent({ id, initial }: { id: string; initial: Paragraph }) {
     setPhase("reviewing");
   };
 
-  const startRecording = () => {
+  const startRecording = async () => {
     transcriptRef.current = "";
     interimRef.current = "";
     wasStoppedByUserRef.current = false;
@@ -272,9 +280,10 @@ function RetellContent({ id, initial }: { id: string; initial: Paragraph }) {
     setElapsed(0);
     setErrorMessage(null);
     audioStopPromiseRef.current = null;
-    // Резерв стартует всегда, параллельно с Web Speech (если он есть) — не
-    // блокирует и не мешает основному сценарию, если недоступен.
-    startAudioCapture();
+    // Сначала включаем резервную запись и только после этого запускаем Web
+    // Speech. Иначе быстрый onerror успевал сработать раньше MediaRecorder,
+    // резерв получал пустой Blob и ученик видел пустое поле.
+    await startAudioCapture();
     const Recognition = getSpeechRecognition();
     if (!Recognition) {
       // Нет Web Speech API вообще (Safari/iOS) — расшифруем целиком через
@@ -496,15 +505,11 @@ function RetellContent({ id, initial }: { id: string; initial: Paragraph }) {
             {formatTime(elapsed)}
           </Text>
 
-          {/* Живая расшифровка — видно прямо сейчас, что распознаёт приложение,
-              а не только после отправки на проверку. Там, где Web Speech API
-              нет вообще (Safari/iOS), показывать нечего — текст появится
-              только после остановки, через резервный сервис. */}
+          {/* Черновик Web Speech не показываем: он часто искажает русские
+              школьные термины. Точный текст появится после остановки записи. */}
           <div className={styles.liveTranscript}>
-            <Text type="body" color={liveText ? "primary" : "secondary"} justify="center">
-              {speechSupported
-                ? liveText || "Говори — здесь появится то, что услышит приложение…"
-                : "Идёт запись — текст появится сразу после остановки"}
+            <Text type="body" color="secondary" justify="center">
+              Идёт запись — точный текст появится после остановки
             </Text>
           </div>
 
@@ -546,7 +551,13 @@ function RetellContent({ id, initial }: { id: string; initial: Paragraph }) {
             label="Твой пересказ"
             isLabelHidden
             value={finalText}
-            onChange={setFinalText}
+            onChange={(value) => {
+              setFinalText(value);
+              // Ошибка относится к автоматическому распознаванию, а не к
+              // ручному тексту. Как только ученик начинает исправлять текст,
+              // старое сообщение больше не должно выглядеть актуальным.
+              if (value.trim()) setErrorMessage(null);
+            }}
             placeholder="Расскажи своими словами, что запомнил из параграфа…"
             rows={6}
             isDisabled={phase === "submitting"}

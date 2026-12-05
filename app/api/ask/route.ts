@@ -1,11 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAnswer } from "@/lib/ai/fallback";
-import { checkRateLimit } from "@/lib/cache";
+import { checkRateLimit, consumeDailyQuota } from "@/lib/cache";
+import { getSessionStudentId } from "@/lib/session";
 
 const MAX_QUESTION_LENGTH = 500;
 const MAX_CONTEXT_LENGTH = 6000;
 
 export async function POST(req: NextRequest) {
+  if (!getSessionStudentId(req)) return NextResponse.json({ error: "Нет сессии" }, { status: 401 });
   const { explanationText, question } = await req.json();
 
   if (typeof explanationText !== "string" || typeof question !== "string" || !question.trim()) {
@@ -18,8 +20,12 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Слишком много контекста" }, { status: 413 });
   }
 
-  const ip = req.headers.get("x-forwarded-for") ?? "local";
-  const allowed = await checkRateLimit(`ask:${ip}`);
+  const studentId = getSessionStudentId(req);
+  if (!(await consumeDailyQuota(`ask:${studentId}`, 40))) {
+    return NextResponse.json({ error: "Дневной лимит вопросов исчерпан" }, { status: 429 });
+  }
+  const ip = req.headers.get("x-forwarded-for") ?? req.headers.get("x-real-ip") ?? "local";
+  const allowed = await checkRateLimit(`ask:${studentId ?? ip}`);
   if (!allowed) {
     return NextResponse.json({ error: "Сейчас многолюдно, попробуй через минуту" }, { status: 429 });
   }

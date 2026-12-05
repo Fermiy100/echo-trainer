@@ -15,6 +15,7 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { storeParagraph } from "@/lib/paragraph-store";
 import { getInterest } from "@/lib/profile";
 import { isPro } from "@/lib/pro";
+import { apiFetch } from "@/lib/client-session";
 import { ProPaywallDialog } from "@/components/ui/ProPaywallDialog";
 import styles from "./page.module.css";
 
@@ -114,7 +115,7 @@ export default function CapturePage() {
     setIsSubmitting(true);
     setError(null);
     try {
-      const res = await fetch("/api/explain", {
+      const res = await apiFetch("/api/explain", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ imageDataUrls: photos, interest: getInterest() }),
@@ -155,6 +156,7 @@ export default function CapturePage() {
       />
       <input
         ref={galleryInputRef}
+        id="gallery-input"
         type="file"
         accept="image/*"
         onChange={onFile}
@@ -184,11 +186,9 @@ export default function CapturePage() {
                 width="240px"
                 onClick={() => inputRef.current?.click()}
               />
-              <Button
-                label="Выбрать из галереи"
-                variant="ghost"
-                onClick={() => galleryInputRef.current?.click()}
-              />
+              <label htmlFor="gallery-input" className={styles.galleryButton}>
+                Выбрать из галереи
+              </label>
             </VStack>
           </VStack>
         </Center>
@@ -232,6 +232,18 @@ export default function CapturePage() {
             <Text type="supporting" color="secondary" justify="center">
               Несколько фото могут читаться дольше одного — не закрывай экран
             </Text>
+          )}
+
+          {isSubmitting && (
+            <div className={styles.processingStatus} role="status" aria-live="polite">
+              <div className={styles.processingHeader}>
+                <Text type="supporting" weight="bold">Читаю страницы</Text>
+                <Text type="supporting" color="secondary">ИИ готовит объяснение</Text>
+              </div>
+              <div className={styles.progressTrack} aria-hidden="true">
+                <div className={styles.progressFill} />
+              </div>
+            </div>
           )}
 
           <VStack gap={2}>

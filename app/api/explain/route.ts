@@ -50,8 +50,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "interest должен быть строкой" }, { status: 400 });
   }
 
-  const ip = req.headers.get("x-forwarded-for") ?? "local";
-  const allowed = await checkRateLimit(`explain:${ip}`);
+  const studentId = getSessionStudentId(req);
+  const ip = req.headers.get("x-forwarded-for") ?? req.headers.get("x-real-ip") ?? "local";
+  const allowed = await checkRateLimit(`explain:${studentId ?? ip}`);
   if (!allowed) {
     return NextResponse.json(
       { error: "Сейчас многолюдно, попробуй через минуту" },
@@ -69,7 +70,6 @@ export async function POST(req: NextRequest) {
   // Каждый разбор получает свой id и (если есть сессия и база) сохраняется за
   // учеником — к нему можно вернуться из истории и через неделю. Запасной
   // офлайн-пример не сохраняем: это не параграф ученика.
-  const studentId = getSessionStudentId(req);
   const persist = async (id: string, payload: Record<string, unknown>) => {
     if (!studentId || payload.source === "offline-example") return;
     const { id: _ignored, cached: _cached, ...rest } = payload;

@@ -24,7 +24,7 @@ import styles from "./page.module.css";
 export default function HomePage() {
   const router = useRouter();
   const { isLoading, totalParagraphs, streakDays } = useStudentSummary();
-  const { due } = useDueToday();
+  const { due, error: dueError } = useDueToday();
   const [proActive, setProActive] = useState(false);
 
   useEffect(() => {
@@ -38,12 +38,39 @@ export default function HomePage() {
   return (
     <AppFrame active="home">
       <VStack gap={6} padding={5}>
-        <VStack gap={0.5}>
-          <Text type="supporting">Привет!</Text>
-          <Heading level={1} type="display-2">
-            Готов разобрать параграф?
-          </Heading>
-        </VStack>
+        <section className={styles.hero} aria-labelledby="home-title">
+          <div className={styles.heroCopy}>
+            <Text type="supporting" className={styles.heroKicker}>Эхо для учёбы</Text>
+            <Heading level={1} type="display-2" id="home-title">
+              Параграф понял —<br />а не просто прочитал
+            </Heading>
+            <Text type="body" color="secondary">
+              Сфотографируй страницу, получи понятное объяснение и проверь себя пересказом.
+            </Text>
+            <Link href="/capture" className={styles.heroCta}>
+              Разобрать страницу <span aria-hidden="true">↗</span>
+            </Link>
+          </div>
+          <div className={styles.heroMap} aria-label="Как работает Эхо">
+            <div className={`${styles.mapNode} ${styles.mapNodeActive}`}>
+              <span className={styles.mapIndex}>01</span>
+              <span>Фото</span>
+              <small>страница учебника</small>
+            </div>
+            <div className={styles.mapLine} aria-hidden="true" />
+            <div className={styles.mapNode}>
+              <span className={styles.mapIndex}>02</span>
+              <span>Понятно</span>
+              <small>объяснение от Эхо</small>
+            </div>
+            <div className={styles.mapLine} aria-hidden="true" />
+            <div className={styles.mapNode}>
+              <span className={styles.mapIndex}>03</span>
+              <span>Вспомнил</span>
+              <small>пересказ и проверка</small>
+            </div>
+          </div>
+        </section>
 
         {due.length > 0 && (
           <VStack gap={2}>
@@ -73,6 +100,12 @@ export default function HomePage() {
           </VStack>
         )}
 
+        {dueError && (
+          <Text type="supporting" color="accent">
+            {dueError}. Остальные разделы и новые разборы доступны.
+          </Text>
+        )}
+
         <Link href="/capture" className={styles.captureLink}>
           <Card padding={6} elevation="low">
             <div className={styles.captureGrid}>
@@ -84,13 +117,13 @@ export default function HomePage() {
               <div className={styles.captureText}>
                 <VStack gap={1.5} hAlign="center">
                   <Heading level={2} justify="center">
-                    Сфотографировать параграф
+                    Начать с одной страницы
                   </Heading>
                   <Text type="body" color="secondary" justify="center">
                     Наведи камеру на страницу учебника — разберём её вместе, шаг за шагом
                   </Text>
                   <Text type="label" color="accent" weight="bold">
-                    Сфотографировать →
+                    Открыть камеру →
                   </Text>
                 </VStack>
               </div>
