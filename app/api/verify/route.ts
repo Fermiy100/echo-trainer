@@ -29,15 +29,32 @@ function sanitizeDetails(raw: unknown, coveredIndices: number[], total: number):
 }
 
 export async function POST(req: NextRequest) {
-  const body = await req.json();
-  const { transcript, subject, paragraphId, mode, hintsUsed } = body;
+  let body: Record<string, unknown>;
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ error: "Некорректный запрос" }, { status: 400 });
+  }
+  const { transcript, subject, paragraphId, mode, hintsUsed } = body as {
+    transcript?: unknown;
+    subject?: unknown;
+    paragraphId?: unknown;
+    mode?: unknown;
+    hintsUsed?: unknown;
+  };
+  const safeHintsUsed = typeof hintsUsed === "number" && Number.isInteger(hintsUsed) && hintsUsed >= 0 && hintsUsed <= 50 ? hintsUsed : 0;
   let keyPoints: unknown = body.keyPoints;
   const studentId = getSessionStudentId(req);
 
   // Для сохранённого параграфа идеи берём из базы, а не от клиента: иначе
   // /api/verify — открытая обёртка над LLM для любого текста, и результат
   // проверки нельзя доверять. Демо-параграфы (нет в базе) идут как раньше.
-  const savedParagraphId = typeof paragraphId === "string" && UUID.test(paragraphId) ? paragraphId : null;
+  // Без Neon параграф живёт в sessionStorage/localStorage на клиенте. Не
+  // пытаться искать его в несуществующей БД — иначе локальный режим всегда
+  // заканчивается 404 на этапе проверки пересказа.
+  const savedParagraphId = process.env.DATABASE_URL && typeof paragraphId === "string" && UUID.test(paragraphId)
+    ? paragraphId
+    : null;
   if (savedParagraphId) {
     if (!studentId) return NextResponse.json({ error: "Нет сессии" }, { status: 401 });
     const stored = await getParagraphForStudent(studentId, savedParagraphId);
@@ -71,9 +88,12 @@ export async function POST(req: NextRequest) {
   }
 
   const result = await getVerification(keyPoints, transcript);
+  const coveredIndices = [...new Set(result.coveredIndices)].filter(
+    (index) => Number.isInteger(index) && index >= 0 && index < keyPoints.length,
+  );
   // Модель может прислать мусор — оставляем только корректные записи про
   // реально НЕ засчитанные идеи и режем длину поправки.
-  const details = sanitizeDetails(result.details, result.coveredIndices, keyPoints.length);
+  const details = sanitizeDetails(result.details, coveredIndices, keyPoints.length);
 
   if (studentId) {
     // Если модель не распознала тему — не теряем попытку молча, пишем с
@@ -81,18 +101,18 @@ export async function POST(req: NextRequest) {
     const safeSubject = typeof subject === "string" && subject.trim() ? subject : "Без темы";
     // Сохраняем не только счётчик, но и САМИ пропущенные идеи текстом — это и
     // есть карта слабых мест для "Эхо Про" (см. lib/db.ts getWeakSpots).
-    const missedPoints = keyPoints.filter((_, i) => !result.coveredIndices.includes(i));
+    const missedPoints = keyPoints.filter((_, i) => !coveredIndices.includes(i));
     try {
       await saveAttempt({
         studentId,
         subject: safeSubject,
-        coveredCount: result.coveredIndices.length,
+        coveredCount: coveredIndices.length,
         totalCount: keyPoints.length,
         missedPoints,
         paragraphId: savedParagraphId,
-        coveredIndices: result.coveredIndices,
+        coveredIndices,
         mode: typeof mode === "string" ? mode.slice(0, 20) : null,
-        hintsUsed: Number.isInteger(hintsUsed) && hintsUsed >= 0 && hintsUsed <= 50 ? hintsUsed : 0,
+        hintsUsed: safeHintsUsed,
         details,
       });
     } catch (err) {
@@ -105,11 +125,11 @@ export async function POST(req: NextRequest) {
   let schedule: { stage: number; dueOn: string } | null = null;
   if (studentId && savedParagraphId) {
     try {
-      const hints = Number.isInteger(hintsUsed) && hintsUsed >= 0 && hintsUsed <= 50 ? hintsUsed : 0;
+      const hints = safeHintsUsed;
       const prevRow = await getScheduleRow(studentId, savedParagraphId);
       const missedIndices = updateMissedIndices(
         keyPoints.length,
-        result.coveredIndices,
+        coveredIndices,
         typeof mode === "string" ? mode : null,
         prevRow?.missedIndices ?? null,
       );
@@ -121,5 +141,5 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  return NextResponse.json({ ...result, details, nextReviewOn: schedule?.dueOn ?? null });
+  return NextResponse.json({ ...result, coveredIndices, details, nextReviewOn: schedule?.dueOn ?? null });
 }

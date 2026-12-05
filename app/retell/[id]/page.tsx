@@ -354,6 +354,7 @@ function RetellContent({ id, initial }: { id: string; initial: Paragraph }) {
       recognitionRef.current = recognition;
     } catch (err) {
       console.error("retell: не удалось запустить распознавание", err);
+      audioStopPromiseRef.current = stopAudioCapture();
       setErrorMessage("Не удалось включить микрофон — впиши пересказ текстом");
       setPhase("reviewing");
       return;

@@ -26,6 +26,7 @@ const ratelimit = redis
 const memoryRateLimits = new Map<string, number[]>();
 const MEMORY_WINDOW_MS = 60_000;
 const MEMORY_LIMIT = 40;
+const memoryDailyQuota = new Map<string, { day: string; count: number }>();
 
 export async function getCached<T>(key: string): Promise<T | null> {
   if (!redis) return null;
@@ -68,7 +69,14 @@ export async function checkRateLimit(identifier: string): Promise<boolean> {
 
 /** Серверный суточный потолок дорогих операций. Не зависит от localStorage. */
 export async function consumeDailyQuota(identifier: string, limit: number): Promise<boolean> {
-  if (!redis) return process.env.NODE_ENV !== "production";
+  if (!redis) {
+    const day = new Date().toISOString().slice(0, 10);
+    const previous = memoryDailyQuota.get(identifier);
+    const current = previous?.day === day ? previous.count : 0;
+    if (current >= limit) return false;
+    memoryDailyQuota.set(identifier, { day, count: current + 1 });
+    return true;
+  }
   const key = `echo:quota:${identifier}:${new Date().toISOString().slice(0, 10)}`;
   try {
     const count = await redis.incr(key);

@@ -19,7 +19,12 @@ function isValidImage(value: unknown): value is string {
 }
 
 export async function POST(req: NextRequest) {
-  const body = await req.json();
+  let body: Record<string, unknown>;
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ error: "Некорректный запрос" }, { status: 400 });
+  }
   // imageDataUrls — новый формат (до 5 фото одного параграфа на разворот);
   // imageDataUrl — старый формат в один снимок, оставлен для совместимости.
   const imageDataUrls: unknown[] = Array.isArray(body.imageDataUrls)
