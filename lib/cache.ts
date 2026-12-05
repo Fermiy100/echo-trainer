@@ -21,6 +21,12 @@ const ratelimit = redis
     })
   : null;
 
+// На небольшом Hobby-проекте KV может быть не подключён. Не блокируем тогда
+// весь production: ограничиваем запросы на текущем серверном инстансе.
+const memoryRateLimits = new Map<string, number[]>();
+const MEMORY_WINDOW_MS = 60_000;
+const MEMORY_LIMIT = 40;
+
 export async function getCached<T>(key: string): Promise<T | null> {
   if (!redis) return null;
   try {
@@ -43,9 +49,12 @@ export async function setCached<T>(key: string, value: T, ttlSeconds = 60 * 60 *
 /** true = запрос можно выполнять, false = превышен лимит */
 export async function checkRateLimit(identifier: string): Promise<boolean> {
   if (!ratelimit) {
-    const localDevelopment = process.env.NODE_ENV !== "production";
-    console.error("cache: Redis не настроен", localDevelopment ? "— локальный dev-запрос пропущен" : "— production-запрос заблокирован");
-    return localDevelopment;
+    const now = Date.now();
+    const recent = (memoryRateLimits.get(identifier) ?? []).filter((time) => now - time < MEMORY_WINDOW_MS);
+    if (recent.length >= MEMORY_LIMIT) return false;
+    recent.push(now);
+    memoryRateLimits.set(identifier, recent);
+    return true;
   }
   try {
     const { success } = await ratelimit.limit(identifier);
