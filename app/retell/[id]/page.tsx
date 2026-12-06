@@ -76,10 +76,11 @@ type Phase = "idle" | "recording" | "transcribing" | "reviewing" | "submitting";
 
 export default function RetellPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
+  const searchParams = useSearchParams();
   const state = useParagraph(id);
   if (state.status === "loading") return <ParagraphLoading />;
   if (state.status === "missing") return <ParagraphMissing />;
-  return <RetellContent key={id} id={id} initial={state.paragraph} />;
+  return <RetellContent key={`${id}:${searchParams.toString()}`} id={id} initial={state.paragraph} />;
 }
 
 function RetellContent({ id, initial }: { id: string; initial: Paragraph }) {
