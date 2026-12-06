@@ -100,10 +100,15 @@ function QuizContent({ id, initial }: { id: string; initial: Paragraph }) {
               Пока нечего закрепить
             </Heading>
             <Text type="body" color="secondary" justify="center">
-              Для квиза нужно хотя бы два термина в разборе параграфа
+              В этом разборе мало терминов для вопросов, поэтому начнём сразу с подсказок.
             </Text>
+            <Button
+              label="Начать с подсказками →"
+              variant="primary"
+              onClick={() => router.push(`/retell/${id}?mode=guided&stage=guided`)}
+            />
             <Link href={`/explain/${id}`}>
-              <Button label="Назад к параграфу" variant="primary" />
+              <Button label="Назад к параграфу" variant="ghost" />
             </Link>
           </VStack>
         </Center>
@@ -126,6 +131,12 @@ function QuizContent({ id, initial }: { id: string; initial: Paragraph }) {
               {heading}
             </Heading>
             <VStack gap={2} width="240px">
+              <Button
+                label="Начать с подсказками →"
+                variant="primary"
+                width="100%"
+                onClick={() => router.push(`/retell/${id}?mode=guided&stage=guided`)}
+              />
               <Button label="Пройти ещё раз" variant="primary" width="100%" onClick={restart} />
               <Link href={`/explain/${id}`}>
                 <Button label="Назад к параграфу" variant="ghost" width="100%" />

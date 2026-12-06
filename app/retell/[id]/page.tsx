@@ -86,6 +86,7 @@ function RetellContent({ id, initial }: { id: string; initial: Paragraph }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const mode = parseMode(searchParams.get("mode"));
+  const stage = searchParams.get("stage") ?? "guided";
   const paragraph = initial;
   const [phase, setPhase] = useState<Phase>("idle");
   const [elapsed, setElapsed] = useState(0);
@@ -121,7 +122,7 @@ function RetellContent({ id, initial }: { id: string; initial: Paragraph }) {
   // Раньше все подсказки были видны сразу — это как раз то, чего пересказ и
   // должен избегать: ученик читает готовый ответ вместо того, чтобы вспомнить
   // сам. Теперь подсказки открываются по одной, только по явному запросу.
-  const [revealedHintCount, setRevealedHintCount] = useState(0);
+  const [revealedHintCount, setRevealedHintCount] = useState(mode === "guided" ? hintPoints.length : 0);
   const hintPanel = mode !== "battle" && hintPoints.length > 0 && (
     <VStack gap={2} width="100%">
       {hintPoints.slice(0, revealedHintCount).map((point, i) => (
@@ -427,7 +428,20 @@ function RetellContent({ id, initial }: { id: string; initial: Paragraph }) {
         covered_count: data.coveredIndices.length,
         total_count: paragraph.keyPoints.length,
       });
-      router.push(`/review/${paragraph.id}`);
+      const missedIndices = paragraph.keyPoints
+        .map((_, index) => index)
+        .filter((index) => !data.coveredIndices.includes(index));
+      if (stage === "guided") {
+        if (missedIndices.length > 0) {
+          router.push(`/retell/${paragraph.id}?mode=recall&stage=practice&focus=${missedIndices.join(",")}`);
+        } else {
+          router.push(`/retell/${paragraph.id}?mode=battle&stage=final`);
+        }
+      } else if (stage === "practice") {
+        router.push(`/retell/${paragraph.id}?mode=battle&stage=final`);
+      } else {
+        router.push(`/review/${paragraph.id}`);
+      }
     } catch (err) {
       // Честно показываем ошибку прямо здесь и даём попробовать снова — вместо
       // того чтобы молча уйти на /review с придуманным результатом.

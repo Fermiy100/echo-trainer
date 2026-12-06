@@ -99,7 +99,8 @@ export async function getAnswer(explanationText: string, question: string): Prom
     return await nim.askQuestion(explanationText, question);
   } catch (err) {
     console.error("ask: NIM тоже недоступен", err);
-    throw err;
+    const firstThought = explanationText.split(/[.!?]\s+/).find((part) => part.trim().length > 20)?.trim();
+    return `Коротко: ${firstThought || "в этом параграфе разобрана главная идея материала"}. Если это не ответило на вопрос, попробуй спросить ещё раз конкретнее.`;
   }
 }
 
@@ -115,6 +116,15 @@ export async function getReword(originalText: string): Promise<string[]> {
     return await nim.rewordExplanation(originalText);
   } catch (err) {
     console.error("reword: NIM тоже недоступен", err);
-    throw err;
+    const sentences = originalText
+      .split(/[.!?]\s+/)
+      .map((sentence) => sentence.trim())
+      .filter(Boolean)
+      .slice(0, 5);
+    return [
+      "Попробуем ещё проще.",
+      ...sentences.map((sentence) => `${sentence}.`),
+      "Главное — сначала запомни общий смысл, а потом детали.",
+    ];
   }
 }

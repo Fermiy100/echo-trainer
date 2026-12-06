@@ -336,10 +336,10 @@ function ExplainContent({ id, initial }: { id: string; initial: Paragraph }) {
             </Link>
           ) : (
             <Button
-              label="Готов пересказать →"
+              label="Сначала пройти квиз →"
               variant="primary"
               width="100%"
-              onClick={() => router.push(`/retell/${paragraph.id}`)}
+              onClick={() => router.push(`/quiz/${paragraph.id}`)}
             />
           )}
         </VStack>
